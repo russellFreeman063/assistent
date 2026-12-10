@@ -3,6 +3,7 @@ import threading
 
 import sounddevice as sd
 import torch
+import queue
 
 
 TTS_SAMPLE_RATE = 48000
@@ -13,6 +14,10 @@ class TTSEngine:
     def __init__(self):
         self.model = None
         self.stop_event = threading.Event()
+
+        self.stream_queue = None
+        self.stream_thread = None
+        self.stream_error = None
 
     def load_model(self):
         """Загрузка русской модели Silero."""
@@ -30,19 +35,21 @@ class TTSEngine:
 
         print("Silero TTS загружена.")
 
-    def speak(self, text):
-        """Синтез и воспроизведение речи."""
+
+    def synthesize(self, text):
+        """Синтез текста в аудио без воспроизведения."""
 
         if self.model is None:
             raise RuntimeError("TTS ещё не загружена.")
 
-        self.stop_event.clear()
-
-        audio = self.model.apply_tts(
+        return self.model.apply_tts(
             text=text,
             speaker="xenia",
             sample_rate=TTS_SAMPLE_RATE
         )
+
+    def play_audio(self, audio):
+        """Воспроизведение готового аудио."""
 
         if self.stop_event.is_set():
             return
@@ -53,6 +60,92 @@ class TTSEngine:
         )
 
         sd.wait()
+
+    def speak(self, text):
+        """Синтез и воспроизведение речи."""
+
+        self.stop_event.clear()
+
+        audio = self.synthesize(text)
+
+        if self.stop_event.is_set():
+            return
+
+        self.play_audio(audio)
+
+
+
+    def start_stream(self):
+        """Запуск потоковой озвучки."""
+
+        if self.model is None:
+            raise RuntimeError("TTS ещё не загружена.")
+
+        if self.stream_thread is not None:
+            raise RuntimeError("Потоковая озвучка уже запущена.")
+
+        self.stop_event.clear()
+        self.stream_error = None
+        self.stream_queue = queue.Queue()
+
+        self.stream_thread = threading.Thread(
+            target=self._process_stream,
+            daemon=True
+        )
+
+        self.stream_thread.start()
+
+    def add_text(self, text):
+        """Добавление фрагмента текста в очередь."""
+
+        if self.stream_queue is None:
+            raise RuntimeError("Потоковая озвучка не запущена.")
+
+        if text and text.strip():
+            self.stream_queue.put(text)
+
+    def finish_stream(self):
+        """Завершение очереди и ожидание озвучивания."""
+
+        if self.stream_thread is None:
+            return
+
+        self.stream_queue.put(None)
+        self.stream_thread.join()
+
+        self.stream_thread = None
+        self.stream_queue = None
+
+        if self.stream_error is not None:
+            error = self.stream_error
+            self.stream_error = None
+            raise error
+
+    def _process_stream(self):
+        """Последовательный синтез и воспроизведение фрагментов."""
+
+        try:
+            while True:
+
+                text = self.stream_queue.get()
+
+                if text is None:
+                    break
+
+                if self.stop_event.is_set():
+                    continue
+
+                audio = self.synthesize(text)
+
+                if self.stop_event.is_set():
+                    continue
+
+                self.play_audio(audio)
+
+        except Exception as exc:
+            self.stream_error = exc
+
+
 
     def stop(self):
         """Остановка воспроизведения."""

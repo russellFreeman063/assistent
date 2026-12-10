@@ -60,6 +60,7 @@ class SpeechEngine:
         self.interruption_buffer = []
         self.stream = None
         self.lock = threading.Lock()
+
         
 
     def load_model(self):

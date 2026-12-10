@@ -62,7 +62,12 @@ class AssistantWorker(QThread):
         self.audio = audio
         self.text = text
 
+
+
     def run(self):
+
+        stream_started = False
+        interruption_monitor_started = False
 
         try:
 
@@ -101,14 +106,105 @@ class AssistantWorker(QThread):
             self.assistant_started.emit()
 
             answer_parts = []
+            text_buffer = ""
+            sentence_buffer = []
+            first_batch_sent = False
 
-            for part in self.llm.generate(self.text):
-                answer_parts.append(part)
-                self.token.emit(part)
+            self.tts.start_stream()
+            stream_started = True
+
+            try:
+
+                for part in self.llm.generate(self.text):
+
+                    if self.llm.cancel_event.is_set():
+                        self.tts.stop()
+                        break
+
+                    answer_parts.append(part)
+                    self.token.emit(part)
+
+                    # Накапливаем текст до конца предложения
+                    for char in part:
+
+                        text_buffer += char
+
+                        if char in ".!?…":
+
+                            sentence = text_buffer.strip()
+                            text_buffer = ""
+
+                            if not sentence:
+                                continue
+
+                            if not first_batch_sent:
+
+                                word_count = len(sentence.split())
+
+                                # Длинное первое предложение читаем сразу
+                                if not sentence_buffer and word_count > 3:
+                                    ready_text = sentence
+                                    first_batch_sent = True
+
+                                else:
+                                    # Короткое первое предложение ждёт второе
+                                    sentence_buffer.append(sentence)
+
+                                    if len(sentence_buffer) < 2:
+                                        continue
+
+                                    ready_text = " ".join(sentence_buffer)
+                                    sentence_buffer.clear()
+                                    first_batch_sent = True
+
+                            else:
+
+                                # Последующие предложения читаем отдельно
+                                ready_text = sentence
+
+                            if not interruption_monitor_started:
+                                self.speech.start_interruption_monitor()
+                                interruption_monitor_started = True
+
+                            self.status.emit("Озвучиваю ответ...")
+                            self.tts.add_text(ready_text)
+
+                # Передаём оставшийся текст после завершения генерации
+                remaining_text = []
+
+                if sentence_buffer:
+                    remaining_text.extend(sentence_buffer)
+
+                if text_buffer.strip():
+                    remaining_text.append(text_buffer.strip())
+
+                if (
+                    remaining_text
+                    and not self.llm.cancel_event.is_set()
+                ):
+
+                    if not interruption_monitor_started:
+                        self.speech.start_interruption_monitor()
+                        interruption_monitor_started = True
+
+                    self.status.emit("Озвучиваю ответ...")
+                    self.tts.add_text(" ".join(remaining_text))
+
+            except Exception:
+                self.tts.stop()
+                raise
+
+            finally:
+
+                if self.llm.cancel_event.is_set():
+                    self.tts.stop()
+
+                self.tts.finish_stream()
+                stream_started = False
 
             answer = "".join(answer_parts).strip()
 
-            # Отменённый ответ не сохраняем и не озвучиваем
+            # Отменённый ответ не сохраняем
             if self.llm.cancel_event.is_set():
                 self.status.emit("Ответ остановлен.")
                 return
@@ -117,15 +213,8 @@ class AssistantWorker(QThread):
                 self.status.emit("Ответ пустой.")
                 return
 
-            # Сигнал сохранения отправляется после полной генерации
+            # Сохраняем полный ответ после генерации
             self.answer_completed.emit(answer)
-
-            # Озвучивание с возможностью голосового прерывания
-            self.status.emit("Озвучиваю ответ...")
-
-            self.speech.start_interruption_monitor()
-
-            self.tts.speak(answer)
 
             # Если пользователь не перебил ответ,
             # закрываем микрофон после завершения озвучивания.
@@ -135,6 +224,10 @@ class AssistantWorker(QThread):
             self.status.emit("Готов к работе.")
 
         except Exception as exc:
+
+            if stream_started:
+                self.tts.stop()
+
             self.error.emit(str(exc))
 
 
@@ -184,7 +277,7 @@ class HotkeyEventFilter(QAbstractNativeEventFilter):
             self.hotkey.handle_hotkey(msg.wParam)
             return True, 0
 
-        return False, 0   
+        return False, 0
 
 class GlobalHotkey:
 
@@ -327,7 +420,7 @@ class GlobalHotkey:
                 f"Код Windows: {ctypes.get_last_error()}"
             )
 
-        return True        
+        return True
 
 class AssistantWindow(QMainWindow):
 
@@ -743,7 +836,8 @@ class AssistantWindow(QMainWindow):
 
         self.interruption_timer.stop()
 
-        # Останавливаем только озвучивание.
+        # Останавливаем генерацию Qwen и озвучивание Silero.
+        self.llm.cancel_generation()
         self.tts.stop()
 
         # Микрофонный поток оставляем открытым.
@@ -757,7 +851,7 @@ class AssistantWindow(QMainWindow):
 
         self.statusBar().showMessage(
             "Голос обнаружен. Слушаю..."
-        )        
+        )
 
     def toggle_recording(self):
 
@@ -841,7 +935,7 @@ class AssistantWindow(QMainWindow):
 
         if not self.recording:
             return
-        
+
         self.silence_timer.stop()
 
         self.speech.cancel_recording()
@@ -931,7 +1025,7 @@ class AssistantWindow(QMainWindow):
     def on_worker_finished(self):
 
         self.interruption_timer.stop()
-        
+
         self.busy = False
         self.skip_button.setEnabled(False)
 
@@ -972,7 +1066,7 @@ class AssistantWindow(QMainWindow):
     # Настройки
     # --------------------------------------------------
 
- 
+
 
     def open_settings(self):
 
@@ -1044,7 +1138,7 @@ class AssistantWindow(QMainWindow):
 
 
 
-    
+
     def save_settings(
         self,
         hotkey,
