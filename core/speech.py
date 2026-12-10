@@ -3,7 +3,7 @@ import os
 import sysconfig
 import threading
 from pathlib import Path
-
+import time
 import numpy as np
 import sounddevice as sd
 from faster_whisper import WhisperModel
@@ -13,6 +13,7 @@ from faster_whisper import WhisperModel
 # Настройки
 # --------------------------------------------------
 
+SPEECH_RMS_THRESHOLD = 0.01
 MICROPHONE_DEVICE = 1
 SAMPLE_RATE = 16000
 MIN_RECORDING_LENGTH = SAMPLE_RATE // 2
@@ -51,9 +52,12 @@ class SpeechEngine:
     def __init__(self):
         self.whisper = None
 
+        self.last_voice_time = None
+        self.speech_detected = False
         self.chunks = []
         self.stream = None
         self.lock = threading.Lock()
+        
 
     def load_model(self):
         """Загрузка Whisper на GPU."""
@@ -77,13 +81,24 @@ class SpeechEngine:
 
         with self.lock:
             self.chunks = []
+            self.last_voice_time = None
+            self.speech_detected = False
 
         def callback(indata, frames, time_info, status):
+
             if status:
                 print("Статус аудио:", status)
 
+            # Измеряем громкость, не изменяя исходный звук
+            rms = float(np.sqrt(np.mean(np.square(indata))))
+            current_time = time.monotonic()
+
             with self.lock:
                 self.chunks.append(indata.copy())
+
+            if rms >= SPEECH_RMS_THRESHOLD:
+                self.last_voice_time = current_time
+                self.speech_detected = True
 
         self.stream = sd.InputStream(
             device=MICROPHONE_DEVICE,
@@ -159,3 +174,13 @@ class SpeechEngine:
         )
 
         return text.strip()
+
+    def get_silence_duration(self):
+        """Возвращает длительность текущей тишины."""
+
+        with self.lock:
+
+            if not self.speech_detected:
+                return None
+
+            return time.monotonic() - self.last_voice_time

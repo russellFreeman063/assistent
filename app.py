@@ -16,7 +16,7 @@ from PySide6.QtWidgets import (
     QSplitter,
     QDialog,
 )
-from PySide6.QtCore import Qt, QThread, Signal
+from PySide6.QtCore import Qt, QThread, Signal, QTimer
 from PySide6.QtGui import QTextCursor
 
 from core.speech import SpeechEngine
@@ -378,6 +378,12 @@ class AssistantWindow(QMainWindow):
         self.recording = False
         self.busy = False
 
+        self.silence_timer = QTimer(self)
+        self.silence_timer.setInterval(100)
+        self.silence_timer.timeout.connect(
+            self.check_recording_silence
+        )
+
         # Основной контейнер
         central = QWidget()
         self.setCentralWidget(central)
@@ -690,6 +696,26 @@ class AssistantWindow(QMainWindow):
     # Запись с микрофона
     # --------------------------------------------------
 
+    def check_recording_silence(self):
+
+        print("Таймер проверки срабатывает")
+
+        if not self.recording:
+            self.silence_timer.stop()
+            return
+
+        silence_duration = self.speech.get_silence_duration()
+
+        if silence_duration is not None and silence_duration >= 2.0:
+
+            self.silence_timer.stop()
+
+            self.statusBar().showMessage(
+                "Обнаружена тишина. Завершаю запись..."
+            )
+
+            self.finish_recording()
+
     def toggle_recording(self):
 
         if self.busy:
@@ -702,6 +728,7 @@ class AssistantWindow(QMainWindow):
                 self.speech.start_recording()
 
                 self.recording = True
+                self.silence_timer.start()
 
                 self.record_button.setText("Остановить запись")
                 self.update_controls()
@@ -723,6 +750,7 @@ class AssistantWindow(QMainWindow):
     def finish_recording(self):
 
         try:
+            self.silence_timer.stop()
 
             audio = self.speech.stop_recording()
 
@@ -761,6 +789,8 @@ class AssistantWindow(QMainWindow):
 
         if not self.recording:
             return
+        
+        self.silence_timer.stop()
 
         self.speech.cancel_recording()
 
@@ -1037,6 +1067,9 @@ class AssistantWindow(QMainWindow):
 
     def closeEvent(self, event):
 
+        self.hotkey.unregister()
+
+        self.silence_timer.stop()
         self.hotkey.unregister()
 
         if self.recording:
