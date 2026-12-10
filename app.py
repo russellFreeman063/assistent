@@ -120,9 +120,17 @@ class AssistantWorker(QThread):
             # Сигнал сохранения отправляется после полной генерации
             self.answer_completed.emit(answer)
 
-            # Озвучивание
+            # Озвучивание с возможностью голосового прерывания
             self.status.emit("Озвучиваю ответ...")
+
+            self.speech.start_interruption_monitor()
+
             self.tts.speak(answer)
+
+            # Если пользователь не перебил ответ,
+            # закрываем микрофон после завершения озвучивания.
+            if not self.speech.has_interruption():
+                self.speech.cancel_recording()
 
             self.status.emit("Готов к работе.")
 
@@ -378,10 +386,18 @@ class AssistantWindow(QMainWindow):
         self.recording = False
         self.busy = False
 
+        self.pending_voice_audio = None
+
         self.silence_timer = QTimer(self)
         self.silence_timer.setInterval(100)
         self.silence_timer.timeout.connect(
             self.check_recording_silence
+        )
+
+        self.interruption_timer = QTimer(self)
+        self.interruption_timer.setInterval(100)
+        self.interruption_timer.timeout.connect(
+        self.check_interruption
         )
 
         # Основной контейнер
@@ -716,6 +732,33 @@ class AssistantWindow(QMainWindow):
 
             self.finish_recording()
 
+    def check_interruption(self):
+
+        if not self.busy:
+            self.interruption_timer.stop()
+            return
+
+        if not self.speech.has_interruption():
+            return
+
+        self.interruption_timer.stop()
+
+        # Останавливаем только озвучивание.
+        self.tts.stop()
+
+        # Микрофонный поток оставляем открытым.
+        self.recording = True
+
+        self.record_button.setText("🎙 Запись...")
+
+        self.update_controls()
+
+        self.silence_timer.start()
+
+        self.statusBar().showMessage(
+            "Голос обнаружен. Слушаю..."
+        )        
+
     def toggle_recording(self):
 
         if self.busy:
@@ -764,6 +807,15 @@ class AssistantWindow(QMainWindow):
 
                 self.statusBar().showMessage(
                     "Запись слишком короткая или пустая."
+                )
+
+                return
+
+            if self.busy:
+                self.pending_voice_audio = audio
+
+                self.statusBar().showMessage(
+                "Запись принята. Ожидаю завершения предыдущего ответа..."
                 )
 
                 return
@@ -834,6 +886,8 @@ class AssistantWindow(QMainWindow):
 
         self.skip_button.setEnabled(True)
 
+        self.interruption_timer.start()
+
     def on_token(self, token):
 
         cursor = self.messages.textCursor()
@@ -876,13 +930,26 @@ class AssistantWindow(QMainWindow):
 
     def on_worker_finished(self):
 
+        self.interruption_timer.stop()
+        
         self.busy = False
-
         self.skip_button.setEnabled(False)
 
-        self.update_controls()
-
         self.worker = None
+
+        if self.pending_voice_audio is not None:
+
+            audio = self.pending_voice_audio
+            self.pending_voice_audio = None
+
+            self.start_worker(
+                mode="voice",
+                audio=audio
+            )
+
+            return
+
+        self.update_controls()
 
     def update_controls(self):
 

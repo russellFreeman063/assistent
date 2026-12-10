@@ -55,6 +55,9 @@ class SpeechEngine:
         self.last_voice_time = None
         self.speech_detected = False
         self.chunks = []
+        self.monitoring_interruption = False
+        self.interruption_detected = False
+        self.interruption_buffer = []
         self.stream = None
         self.lock = threading.Lock()
         
@@ -83,6 +86,8 @@ class SpeechEngine:
             self.chunks = []
             self.last_voice_time = None
             self.speech_detected = False
+            self.monitoring_interruption = False
+            self.interruption_detected = False
 
         def callback(indata, frames, time_info, status):
 
@@ -110,6 +115,84 @@ class SpeechEngine:
 
         self.stream.start()
 
+    def start_interruption_monitor(self):
+        """Ожидание голоса пользователя во время озвучивания."""
+
+        if self.stream is not None:
+            raise RuntimeError("Аудиопоток уже запущен.")
+
+        with self.lock:
+            self.chunks = []
+            self.interruption_buffer = []
+            self.last_voice_time = None
+            self.speech_detected = False
+            self.monitoring_interruption = True
+            self.interruption_detected = False
+
+        def callback(indata, frames, time_info, status):
+
+            if status:
+                print("Статус аудио:", status)
+
+            rms = float(np.sqrt(np.mean(np.square(indata))))
+            current_time = time.monotonic()
+
+            with self.lock:
+
+                if self.monitoring_interruption:
+
+                    if not self.interruption_detected:
+
+                        self.interruption_buffer.append(indata.copy())
+
+                         # Храним примерно последние 300 мс.
+                        max_buffer_chunks = int(0.3 * SAMPLE_RATE / frames)
+
+                        self.interruption_buffer = (
+                        self.interruption_buffer[-max_buffer_chunks:]
+                        )
+
+                        if rms >= SPEECH_RMS_THRESHOLD:
+
+                            self.interruption_detected = True
+                            self.speech_detected = True
+                            self.last_voice_time = current_time
+
+                            self.chunks.extend(self.interruption_buffer)
+                            self.interruption_buffer.clear()
+
+                    else:
+
+                        self.chunks.append(indata.copy())
+
+                    if rms >= SPEECH_RMS_THRESHOLD:
+                        self.last_voice_time = current_time
+
+        self.stream = sd.InputStream(
+            device=MICROPHONE_DEVICE,
+            samplerate=SAMPLE_RATE,
+            channels=1,
+            dtype="float32",
+            callback=callback
+        )
+
+        try:
+            self.stream.start()
+        except Exception:
+            self.stream = None
+
+            with self.lock:
+                self.monitoring_interruption = False
+
+            raise
+
+    def has_interruption(self):
+        """Проверяет, обнаружен ли голос пользователя."""
+
+        with self.lock:
+            return self.interruption_detected
+        
+
     def stop_recording(self):
         """Остановка записи и получение аудио."""
 
@@ -126,6 +209,13 @@ class SpeechEngine:
             chunks = self.chunks.copy()
             self.chunks.clear()
 
+            self.monitoring_interruption = False
+            self.interruption_detected = False
+            self.interruption_buffer.clear()
+
+            self.last_voice_time = None
+            self.speech_detected = False
+
         if not chunks:
             return None
 
@@ -135,10 +225,11 @@ class SpeechEngine:
         ).flatten()
 
         if len(audio) < MIN_RECORDING_LENGTH:
+            print(
+                f"Запись слишком короткая: "
+                f"{len(audio) / SAMPLE_RATE:.2f} сек."
+            )
             return None
-
-    # Проверка громкости записи
-        
 
         return audio
         
@@ -155,6 +246,15 @@ class SpeechEngine:
 
         with self.lock:
             self.chunks.clear()
+            self.interruption_buffer.clear()
+
+            self.monitoring_interruption = False
+            self.interruption_detected = False
+
+            self.last_voice_time = None
+            self.speech_detected = False
+
+
 
     def recognize_speech(self, audio):
         """Распознавание речи через Whisper."""
@@ -174,6 +274,8 @@ class SpeechEngine:
         )
 
         return text.strip()
+
+
 
     def get_silence_duration(self):
         """Возвращает длительность текущей тишины."""
