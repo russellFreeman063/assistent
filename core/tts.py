@@ -4,6 +4,9 @@ import threading
 import sounddevice as sd
 import torch
 import queue
+import logging
+
+logger = logging.getLogger("voice_assistant.tts")
 
 
 TTS_SAMPLE_RATE = 48000
@@ -22,18 +25,25 @@ class TTSEngine:
     def load_model(self):
         """Загрузка русской модели Silero."""
 
+        logger.info("Начинается загрузка модели Silero TTS")
         print("Загружаю Silero TTS...")
 
-        self.model, _ = torch.hub.load(
-            repo_or_dir="snakers4/silero-models",
-            model="silero_tts",
-            language="ru",
-            speaker="v4_ru"
-        )
+        try:
+            self.model, _ = torch.hub.load(
+                repo_or_dir="snakers4/silero-models",
+                model="silero_tts",
+                language="ru",
+                speaker="v4_ru"
+            )
 
-        self.model.to(torch.device("cpu"))
+            self.model.to(torch.device("cpu"))
+
+        except Exception:
+            logger.exception("Ошибка загрузки модели Silero TTS")
+            raise
 
         print("Silero TTS загружена.")
+        logger.info("Модель Silero TTS успешно загружена")
 
 
     def synthesize(self, text):
@@ -54,12 +64,16 @@ class TTSEngine:
         if self.stop_event.is_set():
             return
 
-        sd.play(
-            audio.cpu().numpy(),
-            samplerate=TTS_SAMPLE_RATE
-        )
+        try:
+            sd.play(
+                audio.cpu().numpy(),
+                samplerate=TTS_SAMPLE_RATE
+            )
 
-        sd.wait()
+            sd.wait()
+        except Exception:
+            logger.exception("Ошибка воспроизведения аудио TTS")
+            raise
 
     def speak(self, text):
         """Синтез и воспроизведение речи."""
@@ -94,6 +108,7 @@ class TTSEngine:
         )
 
         self.stream_thread.start()
+        logger.info("Запущен поток потоковой озвучки")
 
     def add_text(self, text):
         """Добавление фрагмента текста в очередь."""
@@ -112,6 +127,8 @@ class TTSEngine:
 
         self.stream_queue.put(None)
         self.stream_thread.join()
+
+        logger.info("Поток потоковой озвучки завершён")
 
         self.stream_thread = None
         self.stream_queue = None

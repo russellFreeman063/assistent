@@ -1,8 +1,11 @@
 
 import json
 import uuid
+import logging
 
 from pathlib import Path
+
+logger = logging.getLogger("voice_assistant.history")
 
 
 class HistoryStore:
@@ -44,7 +47,15 @@ class HistoryStore:
                 "chats": data["chats"]
             }
 
+            logger.info(
+                "История загружена. Количество диалогов: %s",
+                len(self.data["chats"])
+            )
+
         except (json.JSONDecodeError, ValueError) as exc:
+
+            logger.exception("Ошибка загрузки истории диалогов")
+
             raise RuntimeError(
                 f"Не удалось прочитать историю: {exc}"
             ) from exc
@@ -66,6 +77,8 @@ class HistoryStore:
 
         temp_path.replace(self.file_path)
 
+        logger.info("История диалогов успешно сохранена")
+
     def create_chat(self):
         """Создание нового диалога."""
 
@@ -81,6 +94,8 @@ class HistoryStore:
         self.data["active_chat_id"] = chat_id
 
         self.save()
+
+        logger.info("Создан новый диалог")
 
         return chat
 
@@ -108,6 +123,7 @@ class HistoryStore:
 
         self.data["active_chat_id"] = chat_id
         self.save()
+        logger.info("Выбран активный диалог")
 
         return True
 
@@ -129,6 +145,8 @@ class HistoryStore:
             chat["title"] = content[:40]
 
         self.save()
+
+        logger.info("Сообщение добавлено в историю")
 
         return True
 

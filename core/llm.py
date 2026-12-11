@@ -2,6 +2,9 @@
 import json
 import urllib.request
 import threading
+import logging
+
+logger = logging.getLogger("voice_assistant.llm")
 
 
 # --------------------------------------------------
@@ -131,14 +134,16 @@ class LLMEngine:
 
         answer_parts = []
 
-        try:
+        logger.info("Начата генерация ответа через Ollama")
 
+        try:
             response = urllib.request.urlopen(
                 request,
                 timeout=180
             )
 
             self.current_response = response
+            logger.info("Установлено соединение с Ollama")
 
             with response:
 
@@ -169,11 +174,15 @@ class LLMEngine:
         except Exception:
 
             if not self.cancel_event.is_set():
+                logger.exception("Ошибка генерации ответа через Ollama")
                 raise
 
         finally:
 
             self.current_response = None
+
+            if self.cancel_event.is_set():
+                logger.info("Генерация ответа отменена")
 
         # Сохраняем только полностью полученный ответ.
         if not self.cancel_event.is_set():
@@ -182,3 +191,4 @@ class LLMEngine:
 
             if answer:
                 self.add_message("assistant", answer)
+                logger.info("Генерация ответа успешно завершена")

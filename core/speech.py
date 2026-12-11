@@ -7,10 +7,12 @@ import time
 import numpy as np
 import sounddevice as sd
 import torch
+import logging
 
 from faster_whisper import WhisperModel
 from silero_vad import load_silero_vad
 
+logger = logging.getLogger("voice_assistant.speech")
 
 # --------------------------------------------------
 # Настройки
@@ -74,23 +76,39 @@ class SpeechEngine:
     def load_model(self):
         """Загрузка Whisper и Silero VAD."""
 
+        logger.info("Начинается загрузка Whisper Small")
+
         print("Загружаю Whisper Small на GTX 1070 Ti...")
 
-        self.whisper = WhisperModel(
-            "small",
-            device="cuda",
-            compute_type="int8",
-            local_files_only=True
-        )
+        try:
+            self.whisper = WhisperModel(
+                "small",
+                device="cuda",
+                compute_type="int8",
+                local_files_only=True
+            )
+
+        except Exception:
+            logger.exception("Ошибка загрузки Whisper Small")
+            raise
 
         print("Whisper загружен.")
+        logger.info("Whisper Small успешно загружен")
+
+        logger.info("Начинается загрузка Silero VAD")
 
         print("Загружаю Silero VAD на CPU...")
 
-        self.vad = load_silero_vad()
-        self.vad.reset_states()
+        try:
+            self.vad = load_silero_vad()
+            self.vad.reset_states()
+
+        except Exception:
+            logger.exception("Ошибка загрузки Silero VAD")
+            raise
 
         print("Silero VAD загружен.")
+        logger.info("Silero VAD успешно загружен")
 
     def start_recording(self):
         """Начало записи с микрофона."""
@@ -121,15 +139,23 @@ class SpeechEngine:
                 self.last_voice_time = current_time
                 self.speech_detected = True
 
-        self.stream = sd.InputStream(
-            device=MICROPHONE_DEVICE,
-            samplerate=SAMPLE_RATE,
-            channels=1,
-            dtype="float32",
-            callback=callback
-        )
+        try:
+            self.stream = sd.InputStream(
+                device=MICROPHONE_DEVICE,
+                samplerate=SAMPLE_RATE,
+                channels=1,
+                dtype="float32",
+                callback=callback
+            )
 
-        self.stream.start()
+            self.stream.start()
+
+            logger.info("Начата запись с микрофона")
+
+        except Exception:
+            logger.exception("Ошибка запуска записи с микрофона")
+            self.stream = None
+            raise
 
     def start_interruption_monitor(self):
         """Ожидание речи пользователя во время озвучивания."""
@@ -233,8 +259,10 @@ class SpeechEngine:
 
         try:
             self.stream.start()
+            logger.info("Запущен мониторинг прерывания речи")
 
         except Exception:
+            logger.exception("Ошибка запуска мониторинга прерывания")
 
             self.stream = None
 
@@ -259,8 +287,14 @@ class SpeechEngine:
         stream = self.stream
         self.stream = None
 
-        stream.stop()
-        stream.close()
+        try:
+            stream.stop()
+            stream.close()
+            logger.info("Запись с микрофона остановлена")
+
+        except Exception:
+            logger.exception("Ошибка остановки записи с микрофона")
+            raise
 
         with self.lock:
             chunks = self.chunks.copy()
@@ -286,6 +320,7 @@ class SpeechEngine:
                 f"Запись слишком короткая: "
                 f"{len(audio) / SAMPLE_RATE:.2f} сек."
             )
+            logger.info("Запись отклонена: недостаточная длительность")
             return None
 
         return audio
@@ -298,8 +333,14 @@ class SpeechEngine:
             stream = self.stream
             self.stream = None
 
-            stream.stop()
-            stream.close()
+            try:
+                stream.stop()
+                stream.close()
+                logger.info("Запись с микрофона отменена")
+
+            except Exception:
+                logger.exception("Ошибка отмены записи с микрофона")
+                raise
 
         with self.lock:
             self.chunks.clear()
@@ -311,6 +352,7 @@ class SpeechEngine:
             self.last_voice_time = None
             self.speech_detected = False
 
+        logger.info("Состояние записи очищено после отмены")
 
 
     def recognize_speech(self, audio):
@@ -319,18 +361,27 @@ class SpeechEngine:
         if self.whisper is None:
             raise RuntimeError("Whisper ещё не загружен.")
 
-        segments, info = self.whisper.transcribe(
-            audio,
-            language="ru",
-            beam_size=5
-        )
+        logger.info("Начато распознавание речи через Whisper")
 
-        text = " ".join(
-            segment.text.strip()
-            for segment in segments
-        )
+        try:
+            segments, info = self.whisper.transcribe(
+                audio,
+                language="ru",
+                beam_size=5
+            )
 
-        return text.strip()
+            text = " ".join(
+                segment.text.strip()
+                for segment in segments
+            )
+
+            logger.info("Распознавание речи успешно завершено")
+
+            return text.strip()
+
+        except Exception:
+            logger.exception("Ошибка распознавания речи Whisper")
+            raise
 
 
 

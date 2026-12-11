@@ -1,6 +1,8 @@
 
 import sys
 
+import logging
+
 from PySide6.QtWidgets import (
     QApplication,
     QMainWindow,
@@ -29,6 +31,9 @@ from core.settings import SettingsStore
 import ctypes
 from ctypes import wintypes
 from PySide6.QtCore import QAbstractNativeEventFilter
+from core.logging_config import set_logging_enabled
+
+logger = logging.getLogger("voice_assistant.worker")
 
 # --------------------------------------------------
 # Рабочий поток
@@ -74,6 +79,8 @@ class AssistantWorker(QThread):
             # Загрузка моделей
             if self.mode == "load":
 
+                logger.info("Начата загрузка моделей")
+
                 self.status.emit("Загружаю Whisper...")
                 self.speech.load_model()
 
@@ -81,10 +88,14 @@ class AssistantWorker(QThread):
                 self.tts.load_model()
 
                 self.status.emit("Все модели загружены.")
+
+                logger.info("Все модели успешно загружены")
                 return
 
             # Распознавание речи
             if self.mode == "voice":
+
+                logger.info("Начато выполнение голосового запроса")
 
                 self.status.emit("Распознаю речь...")
 
@@ -93,15 +104,19 @@ class AssistantWorker(QThread):
                 )
 
                 if not self.text:
+                    logger.info("Голосовой запрос: речь не распознана")
                     self.status.emit("Речь не распознана.")
                     return
 
                 self.transcript.emit(self.text)
+                logger.info("Распознавание голосового запроса завершено")
 
             if not self.text:
                 return
 
             # Генерация ответа
+            logger.info("Начата генерация ответа ассистента")
+
             self.status.emit("Ассистент думает...")
             self.assistant_started.emit()
 
@@ -112,6 +127,8 @@ class AssistantWorker(QThread):
 
             self.tts.start_stream()
             stream_started = True
+
+            logger.info("Потоковая озвучка ответа запущена")
 
             try:
 
@@ -199,13 +216,19 @@ class AssistantWorker(QThread):
                 if self.llm.cancel_event.is_set():
                     self.tts.stop()
 
-                self.tts.finish_stream()
-                stream_started = False
+                try:
+                    self.tts.finish_stream()
+                finally:
+                    stream_started = False
+
+                    if interruption_monitor_started:
+                        self.speech.cancel_recording()
 
             answer = "".join(answer_parts).strip()
 
             # Отменённый ответ не сохраняем
             if self.llm.cancel_event.is_set():
+                logger.info("Выполнение ответа остановлено пользователем")
                 self.status.emit("Ответ остановлен.")
                 return
 
@@ -216,14 +239,13 @@ class AssistantWorker(QThread):
             # Сохраняем полный ответ после генерации
             self.answer_completed.emit(answer)
 
-            # Если пользователь не перебил ответ,
-            # закрываем микрофон после завершения озвучивания.
-            if not self.speech.has_interruption():
-                self.speech.cancel_recording()
+            logger.info("Ответ ассистента успешно сгенерирован")
 
             self.status.emit("Готов к работе.")
 
         except Exception as exc:
+
+            logger.exception("Критическая ошибка рабочего потока AssistantWorker")
 
             if stream_started:
                 self.tts.stop()
@@ -440,6 +462,8 @@ class AssistantWindow(QMainWindow):
         self.history = HistoryStore()
         self.current_chat_id = None
         self.settings = SettingsStore()
+        set_logging_enabled(self.settings.get("diagnostics_enabled"))
+        logging.getLogger("voice_assistant").info("Запуск приложения")
 
         self.hotkey = GlobalHotkey(
             self.toggle_recording
@@ -748,6 +772,8 @@ class AssistantWindow(QMainWindow):
 
         self.worker.start()
 
+        logger.info("Запущен рабочий поток. Режим: %s", mode)
+
     # --------------------------------------------------
     # Сохранение сообщений
     # --------------------------------------------------
@@ -862,6 +888,8 @@ class AssistantWindow(QMainWindow):
 
                 self.speech.start_recording()
 
+                logger.info("Пользователь начал запись")
+
                 self.recording = True
                 self.silence_timer.start()
 
@@ -873,6 +901,8 @@ class AssistantWindow(QMainWindow):
                 )
 
             except Exception as exc:
+
+                logger.exception("Не удалось начать запись")
 
                 self.statusBar().showMessage(
                     f"Ошибка записи: {exc}"
@@ -888,6 +918,8 @@ class AssistantWindow(QMainWindow):
             self.silence_timer.stop()
 
             audio = self.speech.stop_recording()
+
+            logger.info("Пользователь завершил запись")
 
             self.recording = False
 
@@ -919,6 +951,8 @@ class AssistantWindow(QMainWindow):
 
         except Exception as exc:
 
+            logger.exception("Ошибка обработки записи в интерфейсе")
+
             self.recording = False
 
             self.record_button.setText("🎙 Начать запись")
@@ -930,6 +964,8 @@ class AssistantWindow(QMainWindow):
             )
 
     def cancel_recording(self):
+
+        logger.info("Пользователь отменил запись")
 
         if not self.recording:
             return
@@ -949,6 +985,8 @@ class AssistantWindow(QMainWindow):
         )
 
     def cancel_current_action(self):
+
+        logger.info("Получена команда отмены текущего действия")
 
         if self.recording:
             self.cancel_recording()
@@ -994,6 +1032,8 @@ class AssistantWindow(QMainWindow):
 
     def skip_response(self):
 
+        logger.info("Пользователь запросил остановку ответа")
+
         if not self.busy:
             return
 
@@ -1012,6 +1052,8 @@ class AssistantWindow(QMainWindow):
 
     def on_error(self, message):
 
+        logger.error("Рабочий поток сообщил об ошибке: %s", message)
+
         self.messages.append(
             f"Ошибка: {message}"
         )
@@ -1021,6 +1063,8 @@ class AssistantWindow(QMainWindow):
         )
 
     def on_worker_finished(self):
+
+        logger.info("Рабочий поток завершён")
 
         self.interruption_timer.stop()
 
@@ -1109,6 +1153,17 @@ class AssistantWindow(QMainWindow):
         )
 
         layout.addWidget(sound_checkbox)
+
+        # Диагностическое журналирование
+        diagnostics_checkbox = QCheckBox(
+            "Вести журнал диагностики (для разработки и тестирования)"
+        )
+
+        diagnostics_checkbox.setChecked(
+            self.settings.get("diagnostics_enabled")
+        )
+
+        layout.addWidget(diagnostics_checkbox)
         layout.addStretch()
 
         buttons = QHBoxLayout()
@@ -1128,6 +1183,7 @@ class AssistantWindow(QMainWindow):
                 hotkey_input.text(),
                 cancel_hotkey_input.text(),
                 sound_checkbox.isChecked(),
+                diagnostics_checkbox.isChecked(),
                 dialog
             )
         )
@@ -1142,6 +1198,7 @@ class AssistantWindow(QMainWindow):
         hotkey,
         cancel_hotkey,
         sounds_enabled,
+        diagnostics_enabled,
         dialog
     ):
 
@@ -1191,6 +1248,9 @@ class AssistantWindow(QMainWindow):
         self.settings.set("hotkey", hotkey)
         self.settings.set("cancel_hotkey", cancel_hotkey)
         self.settings.set("sounds_enabled", sounds_enabled)
+        self.settings.set("diagnostics_enabled", diagnostics_enabled)
+
+        set_logging_enabled(diagnostics_enabled)
 
         dialog.accept()
 
@@ -1241,6 +1301,7 @@ class AssistantWindow(QMainWindow):
 
             self.worker.wait()
 
+        logging.getLogger("voice_assistant").info("Приложение закрывается")
         event.accept()
 
 
@@ -1250,9 +1311,16 @@ class AssistantWindow(QMainWindow):
 
 if __name__ == "__main__":
 
+    set_logging_enabled(False)
+
+    app_logger = logging.getLogger("voice_assistant")
+    app_logger.info("Запуск приложения")
+
     app = QApplication(sys.argv)
 
     window = AssistantWindow()
     window.show()
+
+    app_logger.info("Главное окно приложения открыто")
 
     sys.exit(app.exec())

@@ -5,7 +5,8 @@ from pathlib import Path
 DEFAULT_SETTINGS = {
     "hotkey": "Ctrl+Shift+Space",
     "cancel_hotkey": "Ctrl+Shift+X",
-    "sounds_enabled": True
+    "sounds_enabled": True,
+    "diagnostics_enabled": False
 }
 
 

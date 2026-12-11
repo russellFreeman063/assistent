@@ -1,0 +1,11 @@
+# Python
+__pycache__/
+*.py[cod]
+
+# Диагностические логи
+logs/
+*.log
+
+# Пользовательские данные
+data/history.json
+config/settings.json
