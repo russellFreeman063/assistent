@@ -6,7 +6,10 @@ from pathlib import Path
 import time
 import numpy as np
 import sounddevice as sd
+import torch
+
 from faster_whisper import WhisperModel
+from silero_vad import load_silero_vad
 
 
 # --------------------------------------------------
@@ -17,6 +20,8 @@ SPEECH_RMS_THRESHOLD = 0.01
 MICROPHONE_DEVICE = 1
 SAMPLE_RATE = 16000
 MIN_RECORDING_LENGTH = SAMPLE_RATE // 2
+VAD_SPEECH_THRESHOLD = 0.5
+VAD_CHUNK_SIZE = 512
 
 
 # --------------------------------------------------
@@ -52,6 +57,9 @@ class SpeechEngine:
     def __init__(self):
         self.whisper = None
 
+        self.vad = None
+        self.vad_audio_buffer = np.empty(0, dtype=np.float32)
+
         self.last_voice_time = None
         self.speech_detected = False
         self.chunks = []
@@ -64,7 +72,7 @@ class SpeechEngine:
         
 
     def load_model(self):
-        """Загрузка Whisper на GPU."""
+        """Загрузка Whisper и Silero VAD."""
 
         print("Загружаю Whisper Small на GTX 1070 Ti...")
 
@@ -76,6 +84,13 @@ class SpeechEngine:
         )
 
         print("Whisper загружен.")
+
+        print("Загружаю Silero VAD на CPU...")
+
+        self.vad = load_silero_vad()
+        self.vad.reset_states()
+
+        print("Silero VAD загружен.")
 
     def start_recording(self):
         """Начало записи с микрофона."""
@@ -117,10 +132,16 @@ class SpeechEngine:
         self.stream.start()
 
     def start_interruption_monitor(self):
-        """Ожидание голоса пользователя во время озвучивания."""
+        """Ожидание речи пользователя во время озвучивания."""
 
         if self.stream is not None:
             raise RuntimeError("Аудиопоток уже запущен.")
+
+        if self.vad is None:
+            raise RuntimeError("Silero VAD ещё не загружен.")
+
+        self.vad.reset_states()
+        self.vad_audio_buffer = np.empty(0, dtype=np.float32)
 
         with self.lock:
             self.chunks = []
@@ -135,38 +156,71 @@ class SpeechEngine:
             if status:
                 print("Статус аудио:", status)
 
-            rms = float(np.sqrt(np.mean(np.square(indata))))
             current_time = time.monotonic()
+
+            # Получаем аудио без изменения исходного сигнала.
+            audio = indata[:, 0].copy()
+
+            # Накапливаем данные для блоков VAD по 512 отсчётов.
+            self.vad_audio_buffer = np.concatenate(
+                (self.vad_audio_buffer, audio)
+            )
+
+            vad_speech_detected = False
+
+            while len(self.vad_audio_buffer) >= VAD_CHUNK_SIZE:
+
+                vad_chunk = self.vad_audio_buffer[:VAD_CHUNK_SIZE]
+
+                self.vad_audio_buffer = (
+                    self.vad_audio_buffer[VAD_CHUNK_SIZE:]
+                )
+
+                tensor = torch.from_numpy(vad_chunk.copy())
+
+                with torch.inference_mode():
+                    probability = float(
+                        self.vad(tensor, SAMPLE_RATE).item()
+                    )
+
+                if probability >= VAD_SPEECH_THRESHOLD:
+                    vad_speech_detected = True
 
             with self.lock:
 
-                if self.monitoring_interruption:
+                if not self.monitoring_interruption:
+                    return
 
-                    if not self.interruption_detected:
+                if not self.interruption_detected:
 
-                        self.interruption_buffer.append(indata.copy())
+                    # Сохраняем последние 300 мс аудио.
+                    self.interruption_buffer.append(audio.reshape(-1, 1))
 
-                         # Храним примерно последние 300 мс.
-                        max_buffer_chunks = int(0.3 * SAMPLE_RATE / frames)
+                    max_buffer_chunks = max(
+                        1,
+                        int(0.3 * SAMPLE_RATE / frames)
+                    )
 
-                        self.interruption_buffer = (
+                    self.interruption_buffer = (
                         self.interruption_buffer[-max_buffer_chunks:]
-                        )
+                    )
 
-                        if rms >= SPEECH_RMS_THRESHOLD:
+                    if vad_speech_detected:
 
-                            self.interruption_detected = True
-                            self.speech_detected = True
-                            self.last_voice_time = current_time
+                        self.interruption_detected = True
+                        self.speech_detected = True
+                        self.last_voice_time = current_time
 
-                            self.chunks.extend(self.interruption_buffer)
-                            self.interruption_buffer.clear()
+                        # Передаём Whisper начало фразы.
+                        self.chunks.extend(self.interruption_buffer)
+                        self.interruption_buffer.clear()
 
-                    else:
+                else:
 
-                        self.chunks.append(indata.copy())
+                    # После обнаружения речи продолжаем запись.
+                    self.chunks.append(audio.reshape(-1, 1))
 
-                    if rms >= SPEECH_RMS_THRESHOLD:
+                    if vad_speech_detected:
                         self.last_voice_time = current_time
 
         self.stream = sd.InputStream(
@@ -179,7 +233,9 @@ class SpeechEngine:
 
         try:
             self.stream.start()
+
         except Exception:
+
             self.stream = None
 
             with self.lock:
