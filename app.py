@@ -807,8 +807,6 @@ class AssistantWindow(QMainWindow):
 
     def check_recording_silence(self):
 
-        print("Таймер проверки срабатывает")
-
         if not self.recording:
             self.silence_timer.stop()
             return
