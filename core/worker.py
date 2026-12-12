@@ -105,11 +105,9 @@ class AssistantWorker(QThread):
 
                     # Накапливаем текст до конца предложения
                     for char in part:
-
                         text_buffer += char
 
                         if char in ".!?…":
-
                             sentence = text_buffer.strip()
                             text_buffer = ""
 
@@ -135,7 +133,6 @@ class AssistantWorker(QThread):
                                     first_batch_sent = True
 
                             else:
-
                                 # Последующие предложения читаем отдельно
                                 ready_text = sentence
 
@@ -189,7 +186,9 @@ class AssistantWorker(QThread):
 
             answer = "".join(answer_parts).strip()
 
-            # Отменённый ответ не сохраняем
+            if answer:
+                self.answer_completed.emit(answer)
+
             if self.llm.cancel_event.is_set():
                 logger.info("Выполнение ответа остановлено пользователем")
                 self.status.emit("Ответ остановлен.")
@@ -199,11 +198,7 @@ class AssistantWorker(QThread):
                 self.status.emit("Ответ пустой.")
                 return
 
-            # Сохраняем полный ответ после генерации
-            self.answer_completed.emit(answer)
-
             logger.info("Ответ ассистента успешно сгенерирован")
-
             self.status.emit("Готов к работе.")
 
         except Exception as exc:

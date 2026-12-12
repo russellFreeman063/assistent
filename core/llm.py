@@ -182,10 +182,17 @@ class LLMEngine:
             if self.cancel_event.is_set():
                 logger.info("Генерация ответа отменена")
 
-        # Сохраняем только полностью полученный ответ.
-        if not self.cancel_event.is_set():
-            answer = "".join(answer_parts).strip()
+         # Сохраняем ответ, включая частично сгенерированный.
+        answer = "".join(answer_parts).strip()
 
-            if answer:
-                self.add_message("assistant", answer)
-                logger.info("Генерация ответа успешно завершена")
+        if answer:
+            self.add_message("assistant", answer)
+
+            if self.cancel_event.is_set():
+                logger.info(
+                    "Частичный ответ сохранён в контекст модели"
+                )
+            else:
+                logger.info(
+                    "Генерация ответа успешно завершена"
+                )
