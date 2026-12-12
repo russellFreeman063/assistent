@@ -1,454 +1,39 @@
-
+import logging
 import sys
 
-import logging
-
+from PySide6.QtCore import (
+    QTimer,
+    Qt,
+)
+from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
-    QMainWindow,
-    QWidget,
-    QVBoxLayout,
     QHBoxLayout,
-    QPushButton,
-    QTextEdit,
-    QLineEdit,
     QLabel,
     QListWidget,
     QListWidgetItem,
+    QMainWindow,
+    QPushButton,
     QSplitter,
-    QDialog,
+    QTextEdit,
+    QVBoxLayout,
+    QWidget,
+    QLineEdit,
 )
-from PySide6.QtCore import Qt, QThread, Signal, QTimer
-from PySide6.QtGui import QTextCursor
 
-from core.speech import SpeechEngine
-from core.llm import LLMEngine
-from core.tts import TTSEngine
 from core.history import HistoryStore
-from PySide6.QtWidgets import QCheckBox
-from PySide6.QtGui import QKeySequence
-from core.settings import SettingsStore
-import ctypes
-from ctypes import wintypes
-from PySide6.QtCore import QAbstractNativeEventFilter
+from core.llm import LLMEngine
 from core.logging_config import set_logging_enabled
+from core.settings import SettingsStore
+from core.speech import SpeechEngine
+from core.tts import TTSEngine
+from core.worker import AssistantWorker
+from core.hotkeys import GlobalHotkey, HotkeyEventFilter
+from ui.settings_dialog import SettingsDialog
 
-logger = logging.getLogger("voice_assistant.worker")
 
-# --------------------------------------------------
-# Рабочий поток
-# --------------------------------------------------
+logger = logging.getLogger("voice_assistant.app")
 
-class AssistantWorker(QThread):
-
-    status = Signal(str)
-    transcript = Signal(str)
-    assistant_started = Signal()
-    token = Signal(str)
-    answer_completed = Signal(str)
-    error = Signal(str)
-
-    def __init__(
-        self,
-        speech,
-        llm,
-        tts,
-        mode,
-        audio=None,
-        text=None
-    ):
-        super().__init__()
-
-        self.speech = speech
-        self.llm = llm
-        self.tts = tts
-
-        self.mode = mode
-        self.audio = audio
-        self.text = text
-
-
-
-    def run(self):
-
-        stream_started = False
-        interruption_monitor_started = False
-
-        try:
-
-            # Загрузка моделей
-            if self.mode == "load":
-
-                logger.info("Начата загрузка моделей")
-
-                self.status.emit("Загружаю Whisper...")
-                self.speech.load_model()
-
-                self.status.emit("Загружаю Silero TTS...")
-                self.tts.load_model()
-
-                self.status.emit("Все модели загружены.")
-
-                logger.info("Все модели успешно загружены")
-                return
-
-            # Распознавание речи
-            if self.mode == "voice":
-
-                logger.info("Начато выполнение голосового запроса")
-
-                self.status.emit("Распознаю речь...")
-
-                self.text = self.speech.recognize_speech(
-                    self.audio
-                )
-
-                if not self.text:
-                    logger.info("Голосовой запрос: речь не распознана")
-                    self.status.emit("Речь не распознана.")
-                    return
-
-                self.transcript.emit(self.text)
-                logger.info("Распознавание голосового запроса завершено")
-
-            if not self.text:
-                return
-
-            # Генерация ответа
-            logger.info("Начата генерация ответа ассистента")
-
-            self.status.emit("Ассистент думает...")
-            self.assistant_started.emit()
-
-            answer_parts = []
-            text_buffer = ""
-            sentence_buffer = []
-            first_batch_sent = False
-
-            self.tts.start_stream()
-            stream_started = True
-
-            logger.info("Потоковая озвучка ответа запущена")
-
-            try:
-
-                for part in self.llm.generate(self.text):
-
-                    if self.llm.cancel_event.is_set():
-                        self.tts.stop()
-                        break
-
-                    answer_parts.append(part)
-                    self.token.emit(part)
-
-                    # Накапливаем текст до конца предложения
-                    for char in part:
-
-                        text_buffer += char
-
-                        if char in ".!?…":
-
-                            sentence = text_buffer.strip()
-                            text_buffer = ""
-
-                            if not sentence:
-                                continue
-
-                            if not first_batch_sent:
-
-                                word_count = len(sentence.split())
-
-                                # Длинное первое предложение читаем сразу
-                                if not sentence_buffer and word_count > 3:
-                                    ready_text = sentence
-                                    first_batch_sent = True
-
-                                else:
-                                    # Короткое первое предложение ждёт второе
-                                    sentence_buffer.append(sentence)
-
-                                    if len(sentence_buffer) < 2:
-                                        continue
-
-                                    ready_text = " ".join(sentence_buffer)
-                                    sentence_buffer.clear()
-                                    first_batch_sent = True
-
-                            else:
-
-                                # Последующие предложения читаем отдельно
-                                ready_text = sentence
-
-                            if not interruption_monitor_started:
-                                self.speech.start_interruption_monitor()
-                                interruption_monitor_started = True
-
-                            self.status.emit("Озвучиваю ответ...")
-                            self.tts.add_text(ready_text)
-
-                # Передаём оставшийся текст после завершения генерации
-                remaining_text = []
-
-                if sentence_buffer:
-                    remaining_text.extend(sentence_buffer)
-
-                if text_buffer.strip():
-                    remaining_text.append(text_buffer.strip())
-
-                if (
-                    remaining_text
-                    and not self.llm.cancel_event.is_set()
-                ):
-
-                    if not interruption_monitor_started:
-                        self.speech.start_interruption_monitor()
-                        interruption_monitor_started = True
-
-                    self.status.emit("Озвучиваю ответ...")
-                    self.tts.add_text(" ".join(remaining_text))
-
-            except Exception:
-                self.tts.stop()
-                raise
-
-            finally:
-
-                if self.llm.cancel_event.is_set():
-                    self.tts.stop()
-
-                try:
-                    self.tts.finish_stream()
-                finally:
-                    stream_started = False
-
-                    if interruption_monitor_started:
-                        if self.speech.has_interruption():
-                            logger.info(
-                                "Голосовое прерывание обнаружено: "
-                                "сохраняю аудиозапись"
-                            )
-                        else:
-                            self.speech.cancel_recording()
-
-            answer = "".join(answer_parts).strip()
-
-            # Отменённый ответ не сохраняем
-            if self.llm.cancel_event.is_set():
-                logger.info("Выполнение ответа остановлено пользователем")
-                self.status.emit("Ответ остановлен.")
-                return
-
-            if not answer:
-                self.status.emit("Ответ пустой.")
-                return
-
-            # Сохраняем полный ответ после генерации
-            self.answer_completed.emit(answer)
-
-            logger.info("Ответ ассистента успешно сгенерирован")
-
-            self.status.emit("Готов к работе.")
-
-        except Exception as exc:
-
-            logger.exception("Критическая ошибка рабочего потока AssistantWorker")
-
-            if stream_started:
-                self.tts.stop()
-
-            self.error.emit(str(exc))
-
-
-# --------------------------------------------------
-# Главное окно
-# --------------------------------------------------
-
-class HotkeyInput(QLineEdit):
-
-    def __init__(self, parent=None):
-        super().__init__(parent)
-
-        self.setReadOnly(True)
-        self.setPlaceholderText("Нажмите сочетание клавиш...")
-
-    def keyPressEvent(self, event):
-
-        key = event.key()
-        modifiers = event.modifiers()
-
-        if key in (
-            Qt.Key.Key_Control,
-            Qt.Key.Key_Shift,
-            Qt.Key.Key_Alt,
-            Qt.Key.Key_Meta
-        ):
-            return
-
-        sequence = QKeySequence(
-            int(modifiers.value) | key
-        )
-
-        self.setText(sequence.toString())
-
-
-class HotkeyEventFilter(QAbstractNativeEventFilter):
-
-    def __init__(self, hotkey, parent=None):
-        super().__init__()
-        self.hotkey = hotkey
-
-    def nativeEventFilter(self, event_type, message):
-
-        msg = wintypes.MSG.from_address(int(message))
-
-        if msg.message == self.hotkey.WM_HOTKEY:
-            self.hotkey.handle_hotkey(msg.wParam)
-            return True, 0
-
-        return False, 0
-
-class GlobalHotkey:
-
-    MOD_ALT = 0x0001
-    MOD_CONTROL = 0x0002
-    MOD_SHIFT = 0x0004
-    MOD_WIN = 0x0008
-
-    WM_HOTKEY = 0x0312
-
-    def __init__(self, callback):
-        self.callback = callback
-        self.cancel_callback = None
-        self.user32 = ctypes.WinDLL(
-            "user32",
-            use_last_error=True
-        )
-        self.hotkey_id = 1
-        self.cancel_hotkey_id = 2
-        self.registered = set()
-
-        self.user32.RegisterHotKey.argtypes = [
-            wintypes.HWND,
-            ctypes.c_int,
-            wintypes.UINT,
-            wintypes.UINT
-        ]
-        self.user32.RegisterHotKey.restype = wintypes.BOOL
-
-        self.user32.UnregisterHotKey.argtypes = [
-            wintypes.HWND,
-            ctypes.c_int
-        ]
-        self.user32.UnregisterHotKey.restype = wintypes.BOOL
-
-    def parse_hotkey(self, hotkey):
-
-        parts = hotkey.lower().split("+")
-
-        modifiers = 0
-        key = None
-
-        for part in parts:
-
-            part = part.strip()
-
-            if part == "ctrl":
-                modifiers |= self.MOD_CONTROL
-
-            elif part == "shift":
-                modifiers |= self.MOD_SHIFT
-
-            elif part == "alt":
-                modifiers |= self.MOD_ALT
-
-            elif part in ("win", "meta"):
-                modifiers |= self.MOD_WIN
-
-            elif part == "space":
-                key = 0x20
-
-            elif len(part) == 1:
-                key = ord(part.upper())
-
-            elif part.startswith("f") and part[1:].isdigit():
-                number = int(part[1:])
-
-                if 1 <= number <= 24:
-                    key = 0x70 + number - 1
-
-        if key is None:
-            raise ValueError("Не удалось определить клавишу.")
-
-        if modifiers == 0:
-            raise ValueError(
-                "Нужно использовать Ctrl, Shift, Alt или Win."
-            )
-
-        return modifiers, key
-
-    def register_from_settings(self, hotkey):
-
-        modifiers, key = self.parse_hotkey(hotkey)
-
-        result = self.register(modifiers, key)
-
-        if not result:
-            error_code = ctypes.get_last_error()
-
-            raise RuntimeError(
-                f"Не удалось зарегистрировать горячую клавишу. "
-                f"Код ошибки Windows: {error_code}"
-            )
-
-        return True
-
-    def register(self, modifiers, key, hotkey_id=1):
-
-        result = self.user32.RegisterHotKey(
-            None,
-            hotkey_id,
-            modifiers,
-            key
-        )
-
-        if result:
-            self.registered.add(hotkey_id)
-
-        return result
-
-    def unregister(self):
-
-        for hotkey_id in list(self.registered):
-            self.user32.UnregisterHotKey(None, hotkey_id)
-
-        self.registered.clear()
-
-    def handle_hotkey(self, hotkey_id):
-
-        if hotkey_id == self.hotkey_id:
-            self.callback()
-
-        elif hotkey_id == self.cancel_hotkey_id:
-            self.cancel_callback()
-
-
-    def register_cancel(self, hotkey):
-
-        modifiers, key = self.parse_hotkey(hotkey)
-
-        result = self.register(
-            modifiers,
-            key,
-            self.cancel_hotkey_id
-        )
-
-        if not result:
-            raise RuntimeError(
-                f"Не удалось зарегистрировать клавишу отмены. "
-                f"Код Windows: {ctypes.get_last_error()}"
-            )
-
-        return True
 
 class AssistantWindow(QMainWindow):
 
@@ -1115,101 +700,31 @@ class AssistantWindow(QMainWindow):
     # --------------------------------------------------
 
 
-
     def open_settings(self):
 
-        dialog = QDialog(self)
-        dialog.setWindowTitle("Настройки")
-        dialog.setMinimumWidth(420)
-        dialog.setMinimumHeight(320)
+        dialog = SettingsDialog(self.settings, self)
 
-        layout = QVBoxLayout(dialog)
-
-        # Основная горячая клавиша
-        layout.addWidget(QLabel("Начать / завершить запись"))
-
-        hotkey_input = HotkeyInput()
-        hotkey_input.setText(
-            self.settings.get("hotkey")
-        )
-
-        layout.addWidget(hotkey_input)
-
-        # Горячая клавиша отмены
-        layout.addWidget(
-            QLabel("Отмена записи / остановка ответа")
-        )
-
-        cancel_hotkey_input = HotkeyInput()
-        cancel_hotkey_input.setText(
-            self.settings.get("cancel_hotkey")
-        )
-
-        layout.addWidget(cancel_hotkey_input)
-
-        # Звуковые сигналы
-        layout.addWidget(QLabel("Звуковые сигналы"))
-
-        sound_checkbox = QCheckBox(
-            "Проигрывать сигналы начала и окончания записи"
-        )
-
-        sound_checkbox.setChecked(
-            self.settings.get("sounds_enabled")
-        )
-
-        layout.addWidget(sound_checkbox)
-
-        # Диагностическое журналирование
-        diagnostics_checkbox = QCheckBox(
-            "Вести журнал диагностики (для разработки и тестирования)"
-        )
-
-        diagnostics_checkbox.setChecked(
-            self.settings.get("diagnostics_enabled")
-        )
-
-        layout.addWidget(diagnostics_checkbox)
-        layout.addStretch()
-
-        buttons = QHBoxLayout()
-
-        save_button = QPushButton("Сохранить")
-        close_button = QPushButton("Отмена")
-
-        buttons.addWidget(save_button)
-        buttons.addWidget(close_button)
-
-        layout.addLayout(buttons)
-
-        close_button.clicked.connect(dialog.reject)
-
-        save_button.clicked.connect(
-            lambda: self.save_settings(
-                hotkey_input.text(),
-                cancel_hotkey_input.text(),
-                sound_checkbox.isChecked(),
-                diagnostics_checkbox.isChecked(),
+        if dialog.exec():
+            self.save_settings(
+                *dialog.get_values(),
                 dialog
             )
-        )
-
-        dialog.exec()
 
 
-
-
+    
     def save_settings(
         self,
         hotkey,
         cancel_hotkey,
         sounds_enabled,
         diagnostics_enabled,
-        dialog
+     dialog
     ):
 
         old_hotkey = self.settings.get("hotkey")
         old_cancel_hotkey = self.settings.get("cancel_hotkey")
+        old_sounds_enabled = self.settings.get("sounds_enabled")
+        old_diagnostics_enabled = self.settings.get("diagnostics_enabled")
 
         # Снимаем обе старые регистрации
         self.hotkey.unregister()
@@ -1223,26 +738,21 @@ class AssistantWindow(QMainWindow):
 
         except Exception as exc:
 
+            logger.exception("Ошибка регистрации новых горячих клавиш")
+
             # Снимаем частично зарегистрированные новые клавиши
             self.hotkey.unregister()
-
-            print("Ошибка регистрации горячих клавиш:", exc)
 
             # Восстанавливаем обе старые комбинации
             try:
                 self.hotkey.register_from_settings(old_hotkey)
                 self.hotkey.register_cancel(old_cancel_hotkey)
 
-                print("Старые горячие клавиши восстановлены.")
+                logger.info("Старые горячие клавиши успешно восстановлены.")
 
-            except Exception as restore_error:
-
+            except Exception:
                 self.hotkey.unregister()
-
-                print(
-                    "Не удалось восстановить старые клавиши:",
-                    restore_error
-                )
+                logger.exception("Не удалось восстановить старые горячие клавиши")
 
             self.statusBar().showMessage(
                 f"Не удалось изменить горячие клавиши: {exc}"
@@ -1250,13 +760,49 @@ class AssistantWindow(QMainWindow):
 
             return
 
-    # Сохраняем настройки только после успешной регистрации обеих клавиш
+        # Сохраняем настройки после успешной регистрации клавиш
         self.settings.set("hotkey", hotkey)
         self.settings.set("cancel_hotkey", cancel_hotkey)
         self.settings.set("sounds_enabled", sounds_enabled)
         self.settings.set("diagnostics_enabled", diagnostics_enabled)
 
+        # Если диагностику отключают, записываем это до её выключения
+        if old_diagnostics_enabled and not diagnostics_enabled:
+            logger.info("Диагностическое журналирование отключается")
+
+        # Применяем новое состояние диагностики
         set_logging_enabled(diagnostics_enabled)
+
+        # Записываем изменения настроек
+        if old_hotkey != hotkey:
+            logger.info(
+                "Основная горячая клавиша изменена: %s -> %s",
+                old_hotkey,
+                hotkey
+            )
+
+        if old_cancel_hotkey != cancel_hotkey:
+            logger.info(
+                "Горячая клавиша отмены изменена: %s -> %s",
+                old_cancel_hotkey,
+                cancel_hotkey
+            )
+
+        if old_sounds_enabled != sounds_enabled:
+            logger.info(
+                "Звуковые сигналы: %s -> %s",
+                old_sounds_enabled,
+                sounds_enabled
+            )
+
+        if old_diagnostics_enabled != diagnostics_enabled:
+            logger.info(
+                "Состояние диагностики изменено: %s -> %s",
+                old_diagnostics_enabled,
+                diagnostics_enabled
+            )
+
+        logger.info("Настройки успешно сохранены")
 
         dialog.accept()
 
