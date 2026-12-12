@@ -28,7 +28,8 @@ from core.settings import SettingsStore
 from core.speech import SpeechEngine
 from core.tts import TTSEngine
 from core.worker import AssistantWorker
-from core.hotkeys import GlobalHotkey, HotkeyEventFilter
+from core.hotkeys import GlobalHotkey
+from ui.hotkey_filter import HotkeyEventFilter
 from ui.settings_dialog import SettingsDialog
 
 
