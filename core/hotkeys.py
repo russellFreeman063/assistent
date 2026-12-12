@@ -144,7 +144,6 @@ class GlobalHotkey:
         elif hotkey_id == self.cancel_hotkey_id:
             self.cancel_callback()
 
-
     def register_cancel(self, hotkey):
 
         modifiers, key = self.parse_hotkey(hotkey)

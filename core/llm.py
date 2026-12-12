@@ -172,13 +172,11 @@ class LLMEngine:
                         break
 
         except Exception:
-
             if not self.cancel_event.is_set():
                 logger.exception("Ошибка генерации ответа через Ollama")
                 raise
 
         finally:
-
             self.current_response = None
 
             if self.cancel_event.is_set():
@@ -186,7 +184,6 @@ class LLMEngine:
 
         # Сохраняем только полностью полученный ответ.
         if not self.cancel_event.is_set():
-
             answer = "".join(answer_parts).strip()
 
             if answer:

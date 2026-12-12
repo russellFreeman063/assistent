@@ -71,14 +71,10 @@ class SpeechEngine:
         self.stream = None
         self.lock = threading.Lock()
 
-        
-
     def load_model(self):
         """Загрузка Whisper и Silero VAD."""
 
         logger.info("Начинается загрузка Whisper Small")
-
-        print("Загружаю Whisper Small на GTX 1070 Ti...")
 
         try:
             self.whisper = WhisperModel(
@@ -277,7 +273,6 @@ class SpeechEngine:
         with self.lock:
             return self.interruption_detected
         
-
     def stop_recording(self):
         """Остановка записи и получение аудио."""
 
@@ -325,7 +320,6 @@ class SpeechEngine:
 
         return audio
         
-
     def cancel_recording(self):
         """Отмена записи без сохранения аудио."""
 
@@ -354,7 +348,6 @@ class SpeechEngine:
 
         logger.info("Состояние записи очищено после отмены")
 
-
     def recognize_speech(self, audio):
         """Распознавание речи через Whisper."""
 
@@ -382,8 +375,6 @@ class SpeechEngine:
         except Exception:
             logger.exception("Ошибка распознавания речи Whisper")
             raise
-
-
 
     def get_silence_duration(self):
         """Возвращает длительность текущей тишины."""

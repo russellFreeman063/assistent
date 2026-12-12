@@ -26,7 +26,6 @@ class SettingsStore:
         self.load()
 
     def load(self):
-
         if not self.file_path.exists():
             self.save()
             return
@@ -47,7 +46,6 @@ class SettingsStore:
             ) from exc
 
     def save(self):
-
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
         temp_path = self.file_path.with_suffix(".tmp")

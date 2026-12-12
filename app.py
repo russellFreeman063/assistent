@@ -699,7 +699,6 @@ class AssistantWindow(QMainWindow):
     # Настройки
     # --------------------------------------------------
 
-
     def open_settings(self):
 
         dialog = SettingsDialog(self.settings, self)
@@ -710,8 +709,6 @@ class AssistantWindow(QMainWindow):
                 dialog
             )
 
-
-    
     def save_settings(
         self,
         hotkey,

@@ -45,7 +45,6 @@ class TTSEngine:
         print("Silero TTS загружена.")
         logger.info("Модель Silero TTS успешно загружена")
 
-
     def synthesize(self, text):
         """Синтез текста в аудио без воспроизведения."""
 
@@ -86,8 +85,6 @@ class TTSEngine:
             return
 
         self.play_audio(audio)
-
-
 
     def start_stream(self):
         """Запуск потоковой озвучки."""
@@ -161,8 +158,6 @@ class TTSEngine:
 
         except Exception as exc:
             self.stream_error = exc
-
-
 
     def stop(self):
         """Остановка воспроизведения."""
