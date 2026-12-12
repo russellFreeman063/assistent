@@ -222,7 +222,13 @@ class AssistantWorker(QThread):
                     stream_started = False
 
                     if interruption_monitor_started:
-                        self.speech.cancel_recording()
+                        if self.speech.has_interruption():
+                            logger.info(
+                                "Голосовое прерывание обнаружено: "
+                                "сохраняю аудиозапись"
+                            )
+                        else:
+                            self.speech.cancel_recording()
 
             answer = "".join(answer_parts).strip()
 
