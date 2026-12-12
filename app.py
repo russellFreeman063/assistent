@@ -25,7 +25,7 @@ from core.history import HistoryStore
 from core.llm import LLMEngine
 from core.logging_config import set_logging_enabled
 from core.settings import SettingsStore
-from core.speech import SpeechEngine
+from core.speech.engine import SpeechEngine
 from core.tts import TTSEngine
 from ui.workers.assistant_worker import AssistantWorker
 from core.hotkeys import GlobalHotkey
