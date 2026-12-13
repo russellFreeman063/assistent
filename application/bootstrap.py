@@ -5,11 +5,11 @@ from application.services.assistant import AssistantService
 from application.services.recording import RecordingService
 from application.services.chat_service import ChatService
 from application.services.conversation_service import ConversationService
+from application.services.settings_service import SettingsService
 
 from core.history import HistoryStore
 from core.llm import LLMEngine
 from core.llm.providers.ollama import OllamaProvider
-from core.logging_config import set_logging_enabled
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
 from core.speech.recognizer import FasterWhisperRecognizer
@@ -27,18 +27,20 @@ class ApplicationContext:
     recording_service: RecordingService
     chat_service: ChatService
     conversation_service: ConversationService
-    settings: SettingsStore
+    settings_service: SettingsService
 
 
 def create_application_context() -> ApplicationContext:
     """Создаёт и связывает основные зависимости приложения."""
 
     # Настройки и журналирование
-    settings = SettingsStore()
+    settings_store = SettingsStore()
 
-    set_logging_enabled(
-        settings.get("diagnostics_enabled")
+    settings_service = SettingsService(
+        store=settings_store
     )
+
+    settings_service.initialize()
 
     logger.info("Запуск приложения")
 
@@ -86,5 +88,5 @@ def create_application_context() -> ApplicationContext:
         recording_service=recording_service,
         chat_service=chat_service,
         conversation_service=conversation_service,
-        settings=settings,
+        settings_service=settings_service,
     )

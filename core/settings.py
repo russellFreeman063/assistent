@@ -63,6 +63,24 @@ class SettingsStore:
     def get(self, key):
         return self.settings.get(key)
 
+    def update(self, values):
+        """Пакетное обновление настроек с сохранением."""
+
+        previous_settings = self.settings.copy()
+
+        self.settings.update(values)
+
+        try:
+            self.save()
+
+        except Exception:
+            self.settings = previous_settings
+            raise
+
+
     def set(self, key, value):
-        self.settings[key] = value
-        self.save()
+        """Изменение одного параметра."""
+
+        self.update({
+            key: value
+        })

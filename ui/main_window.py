@@ -17,7 +17,6 @@ from PySide6.QtWidgets import (
     QLineEdit,
 )
 
-from core.logging_config import set_logging_enabled
 from ui.settings_dialog import SettingsDialog
 from ui.assistant_worker_controller import AssistantWorkerController
 from ui.hotkey_controller import HotkeyController
@@ -43,7 +42,7 @@ class AssistantWindow(QMainWindow):
 
         # Состояние интерфейса
         self.current_chat_id = None
-        self.settings = context.settings
+        self.settings_service = context.settings_service
 
         self.worker_controller = AssistantWorkerController(
             service=self.assistant_service,
@@ -60,8 +59,8 @@ class AssistantWindow(QMainWindow):
 
         try:
             self.hotkey_controller.register_from_settings(
-                primary_hotkey=self.settings.get("hotkey"),
-                cancel_hotkey=self.settings.get("cancel_hotkey"),
+                primary_hotkey=self.settings_service.get("hotkey"),
+                cancel_hotkey=self.settings_service.get("cancel_hotkey")
             )
 
         except Exception as exc:
@@ -640,7 +639,7 @@ class AssistantWindow(QMainWindow):
 
     def open_settings(self):
 
-        dialog = SettingsDialog(self.settings, self)
+        dialog = SettingsDialog(self.settings_service, self)
 
         if dialog.exec():
             self.save_settings(
@@ -654,15 +653,13 @@ class AssistantWindow(QMainWindow):
         cancel_hotkey,
         sounds_enabled,
         diagnostics_enabled,
-        dialog
+        dialog,
     ):
 
-        old_hotkey = self.settings.get("hotkey")
-        old_cancel_hotkey = self.settings.get("cancel_hotkey")
-        old_sounds_enabled = self.settings.get("sounds_enabled")
-        old_diagnostics_enabled = self.settings.get("diagnostics_enabled")
+        old_hotkey = self.settings_service.get("hotkey")
+        old_cancel_hotkey = self.settings_service.get("cancel_hotkey")
 
-        # Обновляем горячие клавиши
+        # Сначала применяем новые горячие клавиши
         try:
             self.hotkey_controller.update_hotkeys(
                 primary_hotkey=hotkey,
@@ -681,56 +678,46 @@ class AssistantWindow(QMainWindow):
 
             return
 
-        # Сохраняем настройки после успешной регистрации клавиш
-        self.settings.set("hotkey", hotkey)
-        self.settings.set("cancel_hotkey", cancel_hotkey)
-        self.settings.set("sounds_enabled", sounds_enabled)
-        self.settings.set("diagnostics_enabled", diagnostics_enabled)
+        # Затем сохраняем настройки
+        try:
+            self.settings_service.update_settings({
+                "hotkey": hotkey,
+                "cancel_hotkey": cancel_hotkey,
+                "sounds_enabled": sounds_enabled,
+                "diagnostics_enabled": diagnostics_enabled,
+            })
 
-        # Если диагностику отключают, записываем это до её выключения
-        if old_diagnostics_enabled and not diagnostics_enabled:
-            logger.info("Диагностическое журналирование отключается")
+        except Exception as exc:
 
-        # Применяем новое состояние диагностики
-        set_logging_enabled(diagnostics_enabled)
-
-        # Записываем изменения настроек
-        if old_hotkey != hotkey:
-            logger.info(
-                "Основная горячая клавиша изменена: %s -> %s",
-                old_hotkey,
-                hotkey
+            logger.exception(
+                "Не удалось сохранить настройки"
             )
 
-        if old_cancel_hotkey != cancel_hotkey:
-            logger.info(
-                "Горячая клавиша отмены изменена: %s -> %s",
-                old_cancel_hotkey,
-                cancel_hotkey
+            # Возвращаем прежние горячие клавиши
+            try:
+                self.hotkey_controller.update_hotkeys(
+                    primary_hotkey=old_hotkey,
+                    cancel_hotkey=old_cancel_hotkey,
+                )
+
+            except Exception:
+                logger.exception(
+                    "Не удалось восстановить прежние горячие клавиши"
+                )
+
+            self.statusBar().showMessage(
+                f"Не удалось сохранить настройки: {exc}"
             )
 
-        if old_sounds_enabled != sounds_enabled:
-            logger.info(
-                "Звуковые сигналы: %s -> %s",
-                old_sounds_enabled,
-                sounds_enabled
-            )
-
-        if old_diagnostics_enabled != diagnostics_enabled:
-            logger.info(
-                "Состояние диагностики изменено: %s -> %s",
-                old_diagnostics_enabled,
-                diagnostics_enabled
-            )
+            return
 
         logger.info("Настройки успешно сохранены")
 
         dialog.accept()
 
         self.statusBar().showMessage(
-            "Настройки сохранены."
+        "   Настройки сохранены."
         )
-
 
     # --------------------------------------------------
     # Новый диалог
