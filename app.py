@@ -20,7 +20,7 @@ from PySide6.QtWidgets import (
     QWidget,
     QLineEdit,
 )
-
+from application.services.assistant import AssistantService
 from core.history import HistoryStore
 from core.llm import LLMEngine
 from core.llm.providers.ollama import OllamaProvider
@@ -59,6 +59,12 @@ class AssistantWindow(QMainWindow):
         )
         self.tts = TTSEngine(
             synthesizer=SileroTTS()
+        )
+
+        self.assistant_service = AssistantService(
+            speech=self.speech,
+            llm=self.llm,
+            tts=self.tts,
         )
 
         # Хранилище истории
@@ -342,7 +348,8 @@ class AssistantWindow(QMainWindow):
             self.tts,
             mode,
             audio,
-            text
+            text,
+            service=self.assistant_service
         )
 
         self.worker.status.connect(

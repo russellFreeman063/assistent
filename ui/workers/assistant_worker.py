@@ -21,13 +21,15 @@ class AssistantWorker(QThread):
         tts,
         mode,
         audio=None,
-        text=None
+        text=None,
+        service=None
     ):
         super().__init__()
 
         self.speech = speech
         self.llm = llm
         self.tts = tts
+        self.service = service
 
         self.mode = mode
         self.audio = audio
@@ -44,13 +46,9 @@ class AssistantWorker(QThread):
 
                 logger.info("Начата загрузка моделей")
 
-                self.status.emit("Загружаю Whisper...")
-                self.speech.load_model()
-
-                self.status.emit("Загружаю Silero TTS...")
-                self.tts.load_model()
-
-                self.status.emit("Все модели загружены.")
+                self.service.load_models(
+                    status_callback=self.status.emit
+                )
 
                 logger.info("Все модели успешно загружены")
                 return
