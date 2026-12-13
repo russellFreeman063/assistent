@@ -18,3 +18,9 @@ class AssistantService:
 
         if status_callback:
             status_callback("Все модели загружены.")
+
+    def recognize_speech(self, audio, status_callback=None):
+        if status_callback:
+            status_callback("Распознаю речь...")
+
+        return self.speech.recognize_speech(audio)

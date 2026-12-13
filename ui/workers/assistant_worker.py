@@ -58,10 +58,9 @@ class AssistantWorker(QThread):
 
                 logger.info("Начато выполнение голосового запроса")
 
-                self.status.emit("Распознаю речь...")
-
-                self.text = self.speech.recognize_speech(
-                    self.audio
+                self.text = self.service.recognize_speech(
+                    self.audio,
+                    status_callback=self.status.emit
                 )
 
                 if not self.text:
