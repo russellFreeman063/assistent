@@ -16,19 +16,13 @@ class AssistantWorker(QThread):
 
     def __init__(
         self,
-        speech,
-        llm,
-        tts,
+        service,
         mode,
         audio=None,
-        text=None,
-        service=None
+        text=None
     ):
         super().__init__()
 
-        self.speech = speech
-        self.llm = llm
-        self.tts = tts
         self.service = service
 
         self.mode = mode

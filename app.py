@@ -343,13 +343,10 @@ class AssistantWindow(QMainWindow):
         self.update_controls()
 
         self.worker = AssistantWorker(
-            self.speech,
-            self.llm,
-            self.tts,
-            mode,
-            audio,
-            text,
-            service=self.assistant_service
+            service=self.assistant_service,
+            mode=mode,
+            audio=audio,
+            text=text
         )
 
         self.worker.status.connect(
