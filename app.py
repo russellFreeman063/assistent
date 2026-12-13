@@ -26,6 +26,7 @@ from core.llm import LLMEngine
 from core.logging_config import set_logging_enabled
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
+from core.speech.vad import SileroVAD
 from core.speech.recognizer import FasterWhisperRecognizer
 from core.tts.engine import TTSEngine
 from ui.workers.assistant_worker import AssistantWorker
@@ -48,7 +49,8 @@ class AssistantWindow(QMainWindow):
 
         # Движки
         self.speech = SpeechEngine(
-            recognizer=FasterWhisperRecognizer()
+            recognizer=FasterWhisperRecognizer(),
+            vad=SileroVAD(),
         )
         self.llm = LLMEngine()
         self.tts = TTSEngine()
