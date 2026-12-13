@@ -1,13 +1,14 @@
-
+import logging
 import threading
+import queue
 
 import sounddevice as sd
-import torch
-import queue
-import logging
+
+from .base import TTSBase
+from .silero import SileroTTS
+
 
 logger = logging.getLogger("voice_assistant.tts")
-
 
 TTS_SAMPLE_RATE = 48000
 
@@ -15,7 +16,8 @@ TTS_SAMPLE_RATE = 48000
 class TTSEngine:
 
     def __init__(self):
-        self.model = None
+        self.synthesizer: TTSBase = SileroTTS()
+
         self.stop_event = threading.Event()
 
         self.stream_queue = None
@@ -23,39 +25,14 @@ class TTSEngine:
         self.stream_error = None
 
     def load_model(self):
-        """Загрузка русской модели Silero."""
+        """Загрузка выбранного синтезатора речи."""
 
-        logger.info("Начинается загрузка модели Silero TTS")
-        print("Загружаю Silero TTS...")
-
-        try:
-            self.model, _ = torch.hub.load(
-                repo_or_dir="snakers4/silero-models",
-                model="silero_tts",
-                language="ru",
-                speaker="v4_ru"
-            )
-
-            self.model.to(torch.device("cpu"))
-
-        except Exception:
-            logger.exception("Ошибка загрузки модели Silero TTS")
-            raise
-
-        print("Silero TTS загружена.")
-        logger.info("Модель Silero TTS успешно загружена")
+        self.synthesizer.load_model()
 
     def synthesize(self, text):
-        """Синтез текста в аудио без воспроизведения."""
+        """Синтез текста в аудио."""
 
-        if self.model is None:
-            raise RuntimeError("TTS ещё не загружена.")
-
-        return self.model.apply_tts(
-            text=text,
-            speaker="xenia",
-            sample_rate=TTS_SAMPLE_RATE
-        )
+        return self.synthesizer.synthesize(text)
 
     def play_audio(self, audio):
         """Воспроизведение готового аудио."""
@@ -65,11 +42,12 @@ class TTSEngine:
 
         try:
             sd.play(
-                audio.cpu().numpy(),
+                audio,
                 samplerate=TTS_SAMPLE_RATE
             )
 
             sd.wait()
+
         except Exception:
             logger.exception("Ошибка воспроизведения аудио TTS")
             raise
@@ -88,9 +66,6 @@ class TTSEngine:
 
     def start_stream(self):
         """Запуск потоковой озвучки."""
-
-        if self.model is None:
-            raise RuntimeError("TTS ещё не загружена.")
 
         if self.stream_thread is not None:
             raise RuntimeError("Потоковая озвучка уже запущена.")
