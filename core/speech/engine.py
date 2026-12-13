@@ -1,8 +1,5 @@
 
-import os
-import sysconfig
 import threading
-from pathlib import Path
 import time
 import numpy as np
 import sounddevice as sd
@@ -25,30 +22,6 @@ SAMPLE_RATE = 16000
 MIN_RECORDING_LENGTH = SAMPLE_RATE // 2
 VAD_SPEECH_THRESHOLD = 0.5
 VAD_CHUNK_SIZE = 512
-
-
-# --------------------------------------------------
-# CUDA-библиотеки для Whisper
-# --------------------------------------------------
-
-site_packages = Path(sysconfig.get_paths()["purelib"])
-nvidia_dir = site_packages / "nvidia"
-
-dll_dirs = [
-    str(directory)
-    for directory in nvidia_dir.glob("*/bin")
-]
-
-os.environ["PATH"] = (
-    os.pathsep.join(dll_dirs)
-    + os.pathsep
-    + os.environ["PATH"]
-)
-
-dll_handles = [
-    os.add_dll_directory(directory)
-    for directory in dll_dirs
-]
 
 
 # --------------------------------------------------
