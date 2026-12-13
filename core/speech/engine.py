@@ -6,7 +6,7 @@ import sounddevice as sd
 import logging
 
 
-from .recognizer import FasterWhisperRecognizer
+from .recognizer import RecognizerBase
 from core.speech.vad.silero import SileroVAD
 
 logger = logging.getLogger("voice_assistant.speech")
@@ -28,8 +28,8 @@ VAD_CHUNK_SIZE = 512
 
 class SpeechEngine:
 
-    def __init__(self):
-        self.recognizer = FasterWhisperRecognizer()
+    def __init__(self, recognizer: RecognizerBase):
+        self.recognizer = recognizer
 
         self.vad = SileroVAD()
         self.vad_audio_buffer = np.empty(0, dtype=np.float32)

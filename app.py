@@ -26,6 +26,7 @@ from core.llm import LLMEngine
 from core.logging_config import set_logging_enabled
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
+from core.speech.recognizer import FasterWhisperRecognizer
 from core.tts.engine import TTSEngine
 from ui.workers.assistant_worker import AssistantWorker
 from core.hotkeys import GlobalHotkey
@@ -46,7 +47,9 @@ class AssistantWindow(QMainWindow):
         self.setMinimumSize(800, 500)
 
         # Движки
-        self.speech = SpeechEngine()
+        self.speech = SpeechEngine(
+            recognizer=FasterWhisperRecognizer()
+        )
         self.llm = LLMEngine()
         self.tts = TTSEngine()
 

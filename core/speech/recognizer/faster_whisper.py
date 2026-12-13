@@ -5,6 +5,7 @@ from pathlib import Path
 import logging
 
 from faster_whisper import WhisperModel
+from core.speech.recognizer.base import RecognizerBase
 
 
 logger = logging.getLogger("voice_assistant.speech.recognizer")
@@ -38,7 +39,7 @@ dll_handles = [
 # Распознавание речи через Faster Whisper
 # --------------------------------------------------
 
-class FasterWhisperRecognizer:
+class FasterWhisperRecognizer(RecognizerBase):
 
     def __init__(self):
         self.model = None
