@@ -5,7 +5,7 @@ import queue
 import sounddevice as sd
 
 from .base import TTSBase
-from .silero import SileroTTS
+
 
 
 logger = logging.getLogger("voice_assistant.tts")
@@ -15,8 +15,8 @@ TTS_SAMPLE_RATE = 48000
 
 class TTSEngine:
 
-    def __init__(self):
-        self.synthesizer: TTSBase = SileroTTS()
+    def __init__(self, synthesizer: TTSBase):
+        self.synthesizer = synthesizer
 
         self.stop_event = threading.Event()
 

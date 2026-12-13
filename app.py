@@ -29,6 +29,7 @@ from core.speech.engine import SpeechEngine
 from core.speech.vad import SileroVAD
 from core.speech.recognizer import FasterWhisperRecognizer
 from core.tts.engine import TTSEngine
+from core.tts.silero import SileroTTS
 from ui.workers.assistant_worker import AssistantWorker
 from core.hotkeys import GlobalHotkey
 from ui.hotkey_filter import HotkeyEventFilter
@@ -53,7 +54,9 @@ class AssistantWindow(QMainWindow):
             vad=SileroVAD(),
         )
         self.llm = LLMEngine()
-        self.tts = TTSEngine()
+        self.tts = TTSEngine(
+            synthesizer=SileroTTS()
+        )
 
         # Хранилище истории
         self.history = HistoryStore()
