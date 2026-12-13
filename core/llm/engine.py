@@ -2,7 +2,7 @@
 import logging
 import threading
 
-from core.llm.providers.ollama import OllamaProvider
+from core.llm.base import LLMBase
 
 
 logger = logging.getLogger("voice_assistant.llm")
@@ -21,8 +21,8 @@ DEFAULT_SYSTEM_PROMPT = (
 
 class LLMEngine:
 
-    def __init__(self, provider=None, system_prompt=None):
-        self.provider = provider or OllamaProvider()
+    def __init__(self, provider: LLMBase, system_prompt=None):
+        self.provider = provider
 
         self.system_prompt = (
             system_prompt or DEFAULT_SYSTEM_PROMPT
@@ -128,4 +128,3 @@ class LLMEngine:
                     logger.info(
                         "Генерация ответа завершена"
                     )
-                    

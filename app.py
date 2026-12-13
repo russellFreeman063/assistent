@@ -23,6 +23,7 @@ from PySide6.QtWidgets import (
 
 from core.history import HistoryStore
 from core.llm import LLMEngine
+from core.llm.providers.ollama import OllamaProvider
 from core.logging_config import set_logging_enabled
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
@@ -53,7 +54,9 @@ class AssistantWindow(QMainWindow):
             recognizer=FasterWhisperRecognizer(),
             vad=SileroVAD(),
         )
-        self.llm = LLMEngine()
+        self.llm = LLMEngine(
+            provider=OllamaProvider()
+        )
         self.tts = TTSEngine(
             synthesizer=SileroTTS()
         )
