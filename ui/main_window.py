@@ -17,11 +17,10 @@ from PySide6.QtWidgets import (
     QLineEdit,
 )
 
-from core.hotkeys import GlobalHotkey
 from core.logging_config import set_logging_enabled
-from ui.hotkey_filter import HotkeyEventFilter
 from ui.settings_dialog import SettingsDialog
 from ui.workers.assistant_worker import AssistantWorker
+from ui.hotkey_controller import HotkeyController
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -48,39 +47,25 @@ class AssistantWindow(QMainWindow):
 
         logging.getLogger("voice_assistant").info("Запуск приложения")
 
-        self.hotkey = GlobalHotkey(
-            self.toggle_recording
-        )
-        self.hotkey.cancel_callback = self.cancel_current_action
-
-        self.hotkey_filter = HotkeyEventFilter(
-            self.hotkey
-        )
-
-        QApplication.instance().installNativeEventFilter(
-            self.hotkey_filter
+        self.hotkey_controller = HotkeyController(
+            application=QApplication.instance(),
+            recording_callback=self.toggle_recording,
+            cancel_callback=self.cancel_current_action,
         )
 
         try:
-            # Основная клавиша записи
-            self.hotkey.register_from_settings(
-                self.settings.get("hotkey")
+            self.hotkey_controller.register_from_settings(
+                primary_hotkey=self.settings.get("hotkey"),
+                cancel_hotkey=self.settings.get("cancel_hotkey"),
             )
-
-            # Клавиша отмены записи и ответа
-            self.hotkey.register_cancel(
-                self.settings.get("cancel_hotkey")
-            )
-
-            print("Обе глобальные горячие клавиши зарегистрированы.")
 
         except Exception as exc:
 
-            print("ОШИБКА ГОРЯЧИХ КЛАВИШ:", repr(exc))
+            logger.exception("Ошибка регистрации горячих клавиш")
 
             self.statusBar().showMessage(
-                f"Ошибка горячих клавиш: {exc}"
-            )
+            f"Ошибка горячих клавиш: {exc}"
+        )
 
         self.worker = None
         self.recording = False
@@ -693,7 +678,7 @@ class AssistantWindow(QMainWindow):
         cancel_hotkey,
         sounds_enabled,
         diagnostics_enabled,
-     dialog
+        dialog
     ):
 
         old_hotkey = self.settings.get("hotkey")
@@ -701,33 +686,18 @@ class AssistantWindow(QMainWindow):
         old_sounds_enabled = self.settings.get("sounds_enabled")
         old_diagnostics_enabled = self.settings.get("diagnostics_enabled")
 
-        # Снимаем обе старые регистрации
-        self.hotkey.unregister()
-
+        # Обновляем горячие клавиши
         try:
-            # Регистрируем новую основную клавишу
-            self.hotkey.register_from_settings(hotkey)
-
-            # Регистрируем новую клавишу отмены
-            self.hotkey.register_cancel(cancel_hotkey)
+            self.hotkey_controller.update_hotkeys(
+                primary_hotkey=hotkey,
+                cancel_hotkey=cancel_hotkey,
+            )
 
         except Exception as exc:
 
-            logger.exception("Ошибка регистрации новых горячих клавиш")
-
-            # Снимаем частично зарегистрированные новые клавиши
-            self.hotkey.unregister()
-
-            # Восстанавливаем обе старые комбинации
-            try:
-                self.hotkey.register_from_settings(old_hotkey)
-                self.hotkey.register_cancel(old_cancel_hotkey)
-
-                logger.info("Старые горячие клавиши успешно восстановлены.")
-
-            except Exception:
-                self.hotkey.unregister()
-                logger.exception("Не удалось восстановить старые горячие клавиши")
+            logger.exception(
+                "Не удалось изменить горячие клавиши"
+            )
 
             self.statusBar().showMessage(
                 f"Не удалось изменить горячие клавиши: {exc}"
@@ -813,7 +783,7 @@ class AssistantWindow(QMainWindow):
 
     def closeEvent(self, event):
 
-        self.hotkey.unregister()
+        self.hotkey_controller.close()
         self.silence_timer.stop()
         
         if self.recording:
