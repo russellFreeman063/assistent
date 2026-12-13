@@ -83,16 +83,25 @@ class LLMEngine:
         self.cancel_event.set()
         self.provider.cancel_generation()
 
+    
     def generate(self, user_text):
+
         self.cancel_event.clear()
         self.add_message("user", user_text)
+
+        return self._generate_stream()
+
+    def _generate_stream(self):
 
         answer_parts = []
 
         logger.info("Начата генерация ответа")
 
         try:
-            for content in self.provider.generate(self.messages):
+            for content in self.provider.generate(
+                self.messages,
+                self.cancel_event,
+            ):
                 if self.cancel_event.is_set():
                     break
 

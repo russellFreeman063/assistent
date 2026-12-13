@@ -5,6 +5,7 @@ import urllib.request
 import logging
 
 from collections.abc import Iterator
+from threading import Event
 
 from core.llm.base import LLMBase
 
@@ -19,16 +20,14 @@ OLLAMA_MODEL = "qwen32k:latest"
 class OllamaProvider(LLMBase):
 
     def __init__(self):
-        self.cancel_event = threading.Event()
         self.current_response = None
         self.response_lock = threading.Lock()
 
     def generate(
         self,
         messages: list[dict[str, str]],
+        cancel_event: Event,
     ) -> Iterator[str]:
-
-        self.cancel_event.clear()
 
         payload = {
             "model": OLLAMA_MODEL,
@@ -48,13 +47,16 @@ class OllamaProvider(LLMBase):
         )
 
         try:
+            if cancel_event.is_set():
+                return
+
             response = urllib.request.urlopen(
                 request,
                 timeout=180,
             )
 
             with self.response_lock:
-                if self.cancel_event.is_set():
+                if cancel_event.is_set():
                     response.close()
                     return
 
@@ -65,7 +67,7 @@ class OllamaProvider(LLMBase):
             try:
                 for line in response:
 
-                    if self.cancel_event.is_set():
+                    if cancel_event.is_set():
                         break
 
                     if not line.strip():
@@ -89,7 +91,7 @@ class OllamaProvider(LLMBase):
                 response.close()
 
         except Exception:
-            if not self.cancel_event.is_set():
+            if not cancel_event.is_set():
                 logger.exception(
                     "Ошибка генерации ответа через Ollama"
                 )
@@ -100,8 +102,6 @@ class OllamaProvider(LLMBase):
                 self.current_response = None
 
     def cancel_generation(self):
-        self.cancel_event.set()
-
         with self.response_lock:
             if self.current_response is not None:
                 self.current_response.close()
