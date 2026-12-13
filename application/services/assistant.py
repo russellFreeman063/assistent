@@ -155,3 +155,7 @@ class AssistantService:
             status_callback("Готов к работе.")
 
         return answer
+
+    def cancel_response(self):
+        self.llm.cancel_generation()
+        self.tts.stop()

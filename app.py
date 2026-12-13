@@ -467,9 +467,7 @@ class AssistantWindow(QMainWindow):
 
         self.interruption_timer.stop()
 
-        # Останавливаем генерацию Qwen и озвучивание Silero.
-        self.llm.cancel_generation()
-        self.tts.stop()
+        self.assistant_service.cancel_response()
 
         # Микрофонный поток оставляем открытым.
         self.recording = True
@@ -644,8 +642,7 @@ class AssistantWindow(QMainWindow):
         if not self.busy:
             return
 
-        self.llm.cancel_generation()
-        self.tts.stop()
+        self.assistant_service.cancel_response()
 
         self.skip_button.setEnabled(False)
 
@@ -861,8 +858,7 @@ class AssistantWindow(QMainWindow):
 
         if self.busy and self.worker is not None:
 
-            self.llm.cancel_generation()
-            self.tts.stop()
+            self.assistant_service.cancel_response()
 
             self.worker.wait()
 
