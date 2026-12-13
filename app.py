@@ -26,7 +26,7 @@ from core.llm import LLMEngine
 from core.logging_config import set_logging_enabled
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
-from core.tts import TTSEngine
+from core.tts.engine import TTSEngine
 from ui.workers.assistant_worker import AssistantWorker
 from core.hotkeys import GlobalHotkey
 from ui.hotkey_filter import HotkeyEventFilter
