@@ -7,7 +7,7 @@ from application.services.chat_service import ChatService
 from application.services.conversation_service import ConversationService
 from application.services.settings_service import SettingsService
 
-from core.history import HistoryStore
+from infrastructure.storage.json_chat_repository import JsonChatRepository
 from core.llm import LLMEngine
 from core.llm.providers.ollama import OllamaProvider
 from core.settings import SettingsStore
@@ -70,10 +70,10 @@ def create_application_context() -> ApplicationContext:
     )
 
     # История и управление диалогами
-    history = HistoryStore()
+    chat_repository = JsonChatRepository()
 
     chat_service = ChatService(
-        history=history
+        repository=chat_repository
     )
 
     conversation_service = ConversationService(
