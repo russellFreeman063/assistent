@@ -19,7 +19,7 @@ from PySide6.QtWidgets import (
 
 from core.logging_config import set_logging_enabled
 from ui.settings_dialog import SettingsDialog
-from ui.workers.assistant_worker import AssistantWorker
+from ui.assistant_worker_controller import AssistantWorkerController
 from ui.hotkey_controller import HotkeyController
 
 
@@ -45,6 +45,11 @@ class AssistantWindow(QMainWindow):
         self.current_chat_id = None
         self.settings = context.settings
 
+        self.worker_controller = AssistantWorkerController(
+            service=self.assistant_service,
+            parent=self,
+        )
+        
         logging.getLogger("voice_assistant").info("Запуск приложения")
 
         self.hotkey_controller = HotkeyController(
@@ -67,7 +72,6 @@ class AssistantWindow(QMainWindow):
             f"Ошибка горячих клавиш: {exc}"
         )
 
-        self.worker = None
         self.recording = False
         self.busy = False
 
@@ -294,44 +298,18 @@ class AssistantWindow(QMainWindow):
         self.busy = True
         self.update_controls()
 
-        self.worker = AssistantWorker(
-            service=self.assistant_service,
+        self.worker_controller.start(
             mode=mode,
             audio=audio,
-            text=text
+            text=text,
+            status_callback=self.statusBar().showMessage,
+            transcript_callback=self.on_transcript,
+            assistant_started_callback=self.on_assistant_started,
+            token_callback=self.on_token,
+            answer_completed_callback=self.on_answer_completed,
+            error_callback=self.on_error,
+            finished_callback=self.on_worker_finished,
         )
-
-        self.worker.status.connect(
-            self.statusBar().showMessage
-        )
-
-        self.worker.transcript.connect(
-            self.on_transcript
-        )
-
-        self.worker.assistant_started.connect(
-            self.on_assistant_started
-        )
-
-        self.worker.token.connect(
-            self.on_token
-        )
-
-        self.worker.answer_completed.connect(
-            self.on_answer_completed
-        )
-
-        self.worker.error.connect(
-            self.on_error
-        )
-
-        self.worker.finished.connect(
-            self.on_worker_finished
-        )
-
-        self.worker.start()
-
-        logger.info("Запущен рабочий поток. Режим: %s", mode)
 
     # --------------------------------------------------
     # Сохранение сообщений
@@ -625,8 +603,6 @@ class AssistantWindow(QMainWindow):
         self.busy = False
         self.skip_button.setEnabled(False)
 
-        self.worker = None
-
         if self.pending_voice_audio is not None:
 
             audio = self.pending_voice_audio
@@ -783,17 +759,36 @@ class AssistantWindow(QMainWindow):
 
     def closeEvent(self, event):
 
+        logger.info("Начинается закрытие приложения")
+
+        # Отключаем горячие клавиши
         self.hotkey_controller.close()
+
+        # Останавливаем таймеры
         self.silence_timer.stop()
-        
+        self.interruption_timer.stop()
+
+        # Отменяем активную запись
         if self.recording:
-            self.recording_service.cancel_recording()
+            try:
+                self.recording_service.cancel_recording()
 
-        if self.busy and self.worker is not None:
+            except Exception:
+                logger.exception(
+                    "Ошибка остановки записи при закрытии приложения"
+                )
 
-            self.assistant_service.cancel_response()
+            self.recording = False
 
-            self.worker.wait()
+        # Останавливаем рабочий поток
+        try:
+            self.worker_controller.shutdown()
 
-        logging.getLogger("voice_assistant").info("Приложение закрывается")
+        except Exception:
+            logger.exception(
+                "Ошибка завершения рабочего потока"
+            )
+
+        logger.info("Приложение закрывается")
+
         event.accept()
