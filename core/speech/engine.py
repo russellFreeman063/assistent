@@ -3,12 +3,11 @@ import threading
 import time
 import numpy as np
 import sounddevice as sd
-import torch
 import logging
 
 
-from silero_vad import load_silero_vad
 from .recognizer import FasterWhisperRecognizer
+from core.speech.vad.silero import SileroVAD
 
 logger = logging.getLogger("voice_assistant.speech")
 
@@ -20,7 +19,6 @@ SPEECH_RMS_THRESHOLD = 0.01
 MICROPHONE_DEVICE = 1
 SAMPLE_RATE = 16000
 MIN_RECORDING_LENGTH = SAMPLE_RATE // 2
-VAD_SPEECH_THRESHOLD = 0.5
 VAD_CHUNK_SIZE = 512
 
 
@@ -33,7 +31,7 @@ class SpeechEngine:
     def __init__(self):
         self.recognizer = FasterWhisperRecognizer()
 
-        self.vad = None
+        self.vad = SileroVAD()
         self.vad_audio_buffer = np.empty(0, dtype=np.float32)
 
         self.last_voice_time = None
@@ -48,32 +46,15 @@ class SpeechEngine:
     def load_model(self):
         """Загрузка Whisper и Silero VAD."""
 
-        logger.info("Начинается загрузка Whisper Small")
+        logger.info("Начинается загрузка Whisper")
 
-        try:
-            self.recognizer.load_model()
+        self.recognizer.load_model()
 
-        except Exception:
-            logger.exception("Ошибка загрузки Whisper Small")
-            raise
+        logger.info("Whisper успешно загружен")
 
-        print("Whisper загружен.")
-        logger.info("Whisper Small успешно загружен")
+        self.vad.load_model()
 
-        logger.info("Начинается загрузка Silero VAD")
-
-        print("Загружаю Silero VAD на CPU...")
-
-        try:
-            self.vad = load_silero_vad()
-            self.vad.reset_states()
-
-        except Exception:
-            logger.exception("Ошибка загрузки Silero VAD")
-            raise
-
-        print("Silero VAD загружен.")
-        logger.info("Silero VAD успешно загружен")
+        logger.info("Whisper и Silero VAD успешно загружены")
 
     def start_recording(self):
         """Начало записи с микрофона."""
@@ -167,14 +148,7 @@ class SpeechEngine:
                     self.vad_audio_buffer[VAD_CHUNK_SIZE:]
                 )
 
-                tensor = torch.from_numpy(vad_chunk.copy())
-
-                with torch.inference_mode():
-                    probability = float(
-                        self.vad(tensor, SAMPLE_RATE).item()
-                    )
-
-                if probability >= VAD_SPEECH_THRESHOLD:
+                if self.vad.is_speech(vad_chunk):
                     vad_speech_detected = True
 
             with self.lock:
@@ -207,7 +181,6 @@ class SpeechEngine:
                         self.interruption_buffer.clear()
 
                 else:
-
                     # После обнаружения речи продолжаем запись.
                     self.chunks.append(audio.reshape(-1, 1))
 
