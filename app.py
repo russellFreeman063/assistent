@@ -35,6 +35,7 @@ from ui.workers.assistant_worker import AssistantWorker
 from core.hotkeys import GlobalHotkey
 from ui.hotkey_filter import HotkeyEventFilter
 from ui.settings_dialog import SettingsDialog
+from application.services.recording import RecordingService
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -54,6 +55,7 @@ class AssistantWindow(QMainWindow):
             recognizer=FasterWhisperRecognizer(),
             vad=SileroVAD(),
         )
+
         self.llm = LLMEngine(
             provider=OllamaProvider()
         )
@@ -61,11 +63,18 @@ class AssistantWindow(QMainWindow):
             synthesizer=SileroTTS()
         )
 
+        # Сервисы
+        self.recording_service = RecordingService(
+            speech=self.speech
+        )
+
         self.assistant_service = AssistantService(
             speech=self.speech,
             llm=self.llm,
             tts=self.tts,
         )
+
+        self.recording_service = RecordingService(speech=self.speech)
 
         # Хранилище истории
         self.history = HistoryStore()
@@ -444,7 +453,7 @@ class AssistantWindow(QMainWindow):
             self.silence_timer.stop()
             return
 
-        silence_duration = self.speech.get_silence_duration()
+        silence_duration = self.recording_service.get_silence_duration()
 
         if silence_duration is not None and silence_duration >= 2.0:
 
@@ -462,7 +471,7 @@ class AssistantWindow(QMainWindow):
             self.interruption_timer.stop()
             return
 
-        if not self.speech.has_interruption():
+        if not self.recording_service.has_interruption():
             return
 
         self.interruption_timer.stop()
@@ -491,7 +500,7 @@ class AssistantWindow(QMainWindow):
 
             try:
 
-                self.speech.start_recording()
+                self.recording_service.start_recording()
 
                 logger.info("Пользователь начал запись")
 
@@ -522,7 +531,7 @@ class AssistantWindow(QMainWindow):
         try:
             self.silence_timer.stop()
 
-            audio = self.speech.stop_recording()
+            audio = self.recording_service.stop_recording()
 
             logger.info("Пользователь завершил запись")
 
@@ -577,7 +586,7 @@ class AssistantWindow(QMainWindow):
 
         self.silence_timer.stop()
 
-        self.speech.cancel_recording()
+        self.recording_service.cancel_recording()
 
         self.recording = False
 
@@ -854,7 +863,7 @@ class AssistantWindow(QMainWindow):
         self.hotkey.unregister()
 
         if self.recording:
-            self.speech.cancel_recording()
+            self.recording_service.cancel_recording()
 
         if self.busy and self.worker is not None:
 
