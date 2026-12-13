@@ -20,22 +20,14 @@ from PySide6.QtWidgets import (
     QWidget,
     QLineEdit,
 )
-from application.services.assistant import AssistantService
-from core.history import HistoryStore
-from core.llm import LLMEngine
-from core.llm.providers.ollama import OllamaProvider
-from core.logging_config import set_logging_enabled
-from core.settings import SettingsStore
-from core.speech.engine import SpeechEngine
-from core.speech.vad import SileroVAD
-from core.speech.recognizer import FasterWhisperRecognizer
-from core.tts.engine import TTSEngine
-from core.tts.silero import SileroTTS
+
+
 from ui.workers.assistant_worker import AssistantWorker
 from core.hotkeys import GlobalHotkey
 from ui.hotkey_filter import HotkeyEventFilter
 from ui.settings_dialog import SettingsDialog
-from application.services.recording import RecordingService
+from application.bootstrap import create_application_context
+from core.logging_config import set_logging_enabled
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -43,44 +35,26 @@ logger = logging.getLogger("voice_assistant.app")
 
 class AssistantWindow(QMainWindow):
 
-    def __init__(self):
+    def __init__(self, context):
         super().__init__()
 
         self.setWindowTitle("Локальный голосовой помощник")
         self.resize(1100, 700)
         self.setMinimumSize(800, 500)
 
-        # Движки
-        self.speech = SpeechEngine(
-            recognizer=FasterWhisperRecognizer(),
-            vad=SileroVAD(),
-        )
+        # Прикладные зависимости
+        self.assistant_service = context.assistant_service
+        self.recording_service = context.recording_service
 
-        self.llm = LLMEngine(
-            provider=OllamaProvider()
-        )
-        self.tts = TTSEngine(
-            synthesizer=SileroTTS()
-        )
+        # Временная прямая зависимость.
+        # Уберём её при выделении ConversationService.
+        self.llm = context.llm
 
-        # Сервисы
-        self.recording_service = RecordingService(
-            speech=self.speech
-        )
-
-        self.assistant_service = AssistantService(
-            speech=self.speech,
-            llm=self.llm,
-            tts=self.tts,
-        )
-
-        self.recording_service = RecordingService(speech=self.speech)
-
-        # Хранилище истории
-        self.history = HistoryStore()
+        # Хранилища и настройки
+        self.history = context.history
         self.current_chat_id = None
-        self.settings = SettingsStore()
-        set_logging_enabled(self.settings.get("diagnostics_enabled"))
+        self.settings = context.settings
+
         logging.getLogger("voice_assistant").info("Запуск приложения")
 
         self.hotkey = GlobalHotkey(
@@ -858,10 +832,8 @@ class AssistantWindow(QMainWindow):
     def closeEvent(self, event):
 
         self.hotkey.unregister()
-
         self.silence_timer.stop()
-        self.hotkey.unregister()
-
+        
         if self.recording:
             self.recording_service.cancel_recording()
 
@@ -879,18 +851,19 @@ class AssistantWindow(QMainWindow):
 # Запуск
 # --------------------------------------------------
 
-if __name__ == "__main__":
-
-    set_logging_enabled(False)
-
-    app_logger = logging.getLogger("voice_assistant")
-    app_logger.info("Запуск приложения")
+def main():
 
     app = QApplication(sys.argv)
 
-    window = AssistantWindow()
+    context = create_application_context()
+
+    window = AssistantWindow(context)
     window.show()
 
-    app_logger.info("Главное окно приложения открыто")
+    logger.info("Главное окно приложения открыто")
 
     sys.exit(app.exec())
+
+
+if __name__ == "__main__":
+    main()
