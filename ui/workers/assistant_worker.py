@@ -1,3 +1,4 @@
+
 import logging
 
 from PySide6.QtCore import QThread, Signal
@@ -19,12 +20,11 @@ class AssistantWorker(QThread):
         service,
         mode,
         audio=None,
-        text=None
+        text=None,
     ):
         super().__init__()
 
         self.service = service
-
         self.mode = mode
         self.audio = audio
         self.text = text
@@ -32,6 +32,9 @@ class AssistantWorker(QThread):
     def run(self):
 
         try:
+            if self.isInterruptionRequested():
+                return
+
             # Загрузка моделей
             if self.mode == "load":
 
@@ -54,6 +57,13 @@ class AssistantWorker(QThread):
                     status_callback=self.status.emit
                 )
 
+                # Не продолжаем после закрытия приложения.
+                if self.isInterruptionRequested():
+                    logger.info(
+                        "Запрос прерван после распознавания речи"
+                    )
+                    return
+
                 if not self.text:
                     logger.info("Голосовой запрос: речь не распознана")
                     self.status.emit("Речь не распознана.")
@@ -62,6 +72,10 @@ class AssistantWorker(QThread):
                 self.transcript.emit(self.text)
 
                 logger.info("Распознавание голосового запроса завершено")
+
+            # Проверяем прерывание перед генерацией.
+            if self.isInterruptionRequested():
+                return
 
             if not self.text:
                 return
