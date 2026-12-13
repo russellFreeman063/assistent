@@ -1,3 +1,4 @@
+
 import os
 import sysconfig
 import threading
@@ -8,8 +9,9 @@ import sounddevice as sd
 import torch
 import logging
 
-from faster_whisper import WhisperModel
+
 from silero_vad import load_silero_vad
+from .recognizer import FasterWhisperRecognizer
 
 logger = logging.getLogger("voice_assistant.speech")
 
@@ -56,7 +58,7 @@ dll_handles = [
 class SpeechEngine:
 
     def __init__(self):
-        self.whisper = None
+        self.recognizer = FasterWhisperRecognizer()
 
         self.vad = None
         self.vad_audio_buffer = np.empty(0, dtype=np.float32)
@@ -76,12 +78,7 @@ class SpeechEngine:
         logger.info("Начинается загрузка Whisper Small")
 
         try:
-            self.whisper = WhisperModel(
-                "small",
-                device="cuda",
-                compute_type="int8",
-                local_files_only=True
-            )
+            self.recognizer.load_model()
 
         except Exception:
             logger.exception("Ошибка загрузки Whisper Small")
@@ -348,33 +345,10 @@ class SpeechEngine:
         logger.info("Состояние записи очищено после отмены")
 
     def recognize_speech(self, audio):
-        """Распознавание речи через Whisper."""
+        """Распознавание речи через подключённый движок."""
 
-        if self.whisper is None:
-            raise RuntimeError("Whisper ещё не загружен.")
-
-        logger.info("Начато распознавание речи через Whisper")
-
-        try:
-            segments, info = self.whisper.transcribe(
-                audio,
-                language="ru",
-                beam_size=5
-            )
-
-            text = " ".join(
-                segment.text.strip()
-                for segment in segments
-            )
-
-            logger.info("Распознавание речи успешно завершено")
-
-            return text.strip()
-
-        except Exception:
-            logger.exception("Ошибка распознавания речи Whisper")
-            raise
-
+        return self.recognizer.recognize(audio)
+    
     def get_silence_duration(self):
         """Возвращает длительность текущей тишины."""
 
