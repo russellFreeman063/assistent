@@ -1,9 +1,10 @@
-
 import logging
 from dataclasses import dataclass
 
 from application.services.assistant import AssistantService
 from application.services.recording import RecordingService
+from application.services.chat_service import ChatService
+from application.services.conversation_service import ConversationService
 
 from core.history import HistoryStore
 from core.llm import LLMEngine
@@ -24,8 +25,8 @@ logger = logging.getLogger("voice_assistant")
 class ApplicationContext:
     assistant_service: AssistantService
     recording_service: RecordingService
-    llm: LLMEngine
-    history: HistoryStore
+    chat_service: ChatService
+    conversation_service: ConversationService
     settings: SettingsStore
 
 
@@ -66,15 +67,24 @@ def create_application_context() -> ApplicationContext:
         tts=tts,
     )
 
-    # Хранилище истории
+    # История и управление диалогами
     history = HistoryStore()
+
+    chat_service = ChatService(
+        history=history
+    )
+
+    conversation_service = ConversationService(
+        chat_service=chat_service,
+        llm=llm
+    )
 
     logger.info("Зависимости приложения созданы")
 
     return ApplicationContext(
         assistant_service=assistant_service,
         recording_service=recording_service,
-        llm=llm,
-        history=history,
+        chat_service=chat_service,
+        conversation_service=conversation_service,
         settings=settings,
     )

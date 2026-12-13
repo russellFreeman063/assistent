@@ -42,16 +42,13 @@ class AssistantWindow(QMainWindow):
         self.resize(1100, 700)
         self.setMinimumSize(800, 500)
 
-        # Прикладные зависимости
+        # Прикладные сервисы
         self.assistant_service = context.assistant_service
         self.recording_service = context.recording_service
+        self.chat_service = context.chat_service
+        self.conversation_service = context.conversation_service
 
-        # Временная прямая зависимость.
-        # Уберём её при выделении ConversationService.
-        self.llm = context.llm
-
-        # Хранилища и настройки
-        self.history = context.history
+        # Состояние интерфейса
         self.current_chat_id = None
         self.settings = context.settings
 
@@ -217,17 +214,15 @@ class AssistantWindow(QMainWindow):
 
     def initialize_history(self):
 
-        chats = self.history.get_chats()
+        chats = self.chat_service.get_chats()
 
         if not chats:
-            chat = self.history.create_chat()
+            chat = self.conversation_service.create_chat()
             self.refresh_chat_list(chat["id"])
             self.load_chat(chat["id"])
             return
 
-        active_id = self.history.data.get("active_chat_id")
-
-        active_chat = self.history.get_chat(active_id)
+        active_chat = self.chat_service.get_active_chat()
 
         if active_chat is None:
             active_chat = chats[-1]
@@ -242,7 +237,7 @@ class AssistantWindow(QMainWindow):
 
         selected_item = None
 
-        for chat in self.history.get_chats():
+        for chat in self.chat_service.get_chats():
 
             item = QListWidgetItem(chat["title"])
             item.setData(Qt.ItemDataRole.UserRole, chat["id"])
@@ -259,7 +254,7 @@ class AssistantWindow(QMainWindow):
 
     def update_chat_title(self, chat_id):
 
-        chat = self.history.get_chat(chat_id)
+        chat = self.chat_service.get_chat(chat_id)
 
         if chat is None:
             return
@@ -274,12 +269,10 @@ class AssistantWindow(QMainWindow):
 
     def load_chat(self, chat_id):
 
-        chat = self.history.get_chat(chat_id)
+        chat = self.conversation_service.select_chat(chat_id)
 
         if chat is None:
             return
-
-        self.history.set_active_chat(chat_id)
 
         self.current_chat_id = chat_id
 
@@ -295,9 +288,6 @@ class AssistantWindow(QMainWindow):
 
             elif role == "assistant":
                 self.messages.append(f"Ассистент: {content}")
-
-        # Восстанавливаем контекст модели
-        self.llm.set_history(chat["messages"])
 
         cursor = self.messages.textCursor()
         cursor.movePosition(QTextCursor.MoveOperation.End)
@@ -373,9 +363,8 @@ class AssistantWindow(QMainWindow):
         if self.current_chat_id is None:
             return
 
-        self.history.add_message(
+        self.conversation_service.add_user_message(
             self.current_chat_id,
-            "user",
             text
         )
 
@@ -386,9 +375,8 @@ class AssistantWindow(QMainWindow):
         if self.current_chat_id is None:
             return
 
-        self.history.add_message(
+        self.conversation_service.add_assistant_message(
             self.current_chat_id,
-            "assistant",
             answer
         )
 
@@ -813,7 +801,7 @@ class AssistantWindow(QMainWindow):
         if self.busy or self.recording:
             return
 
-        chat = self.history.create_chat()
+        chat = self.conversation_service.create_chat()
 
         self.refresh_chat_list(chat["id"])
 
