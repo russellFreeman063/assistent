@@ -57,6 +57,8 @@ class ChatStorageTests(unittest.TestCase):
             "Первый ответ"
         )
 
+        chat = self.service.get_chat(chat["id"])
+
         self.assertNotEqual(first["id"], second["id"])
 
         self.assertEqual(
@@ -82,6 +84,8 @@ class ChatStorageTests(unittest.TestCase):
             chat["id"],
             "Название от модели"
         )
+
+        chat = self.service.get_chat(chat["id"])
 
         self.assertFalse(result)
 
@@ -112,6 +116,8 @@ class ChatStorageTests(unittest.TestCase):
                 "Другое название"
             )
         )
+
+        chat = self.service.get_chat(chat["id"])
 
         self.assertEqual(
             chat["title"],

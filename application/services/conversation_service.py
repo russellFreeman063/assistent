@@ -248,7 +248,12 @@ class ConversationService:
         if not saved:
             return None
 
-        return chat["title"]
+        updated_chat = self.chat_service.get_chat(chat_id)
+
+        if updated_chat is None:
+            return None
+
+        return updated_chat["title"]
 
     def cancel_title_generation(self):
         """Отменяет текущую генерацию названия."""

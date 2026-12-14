@@ -1,9 +1,10 @@
 import uuid
 
-from domain.models.chat_history import ChatHistoryData
-from domain.repositories.chat_history_repository import (
-    ChatHistoryRepository,
-)
+from domain.models.chat import ChatData
+from domain.models.chat_search import ChatSearchResponseData
+from domain.models.chat_summary import ChatSummaryData
+from domain.models.message import MessageData, MessageRole
+from domain.repositories.chat_repository import ChatRepository
 
 
 DEFAULT_CHAT_TITLE = "Новый чат"
@@ -11,70 +12,61 @@ DEFAULT_CHAT_TITLE = "Новый чат"
 
 class ChatService:
 
-    def __init__(self, repository: ChatHistoryRepository):
+    def __init__(self, repository: ChatRepository):
         self.repository = repository
-        self.history: ChatHistoryData = repository.load()
 
-    def _save(self):
-        self.repository.save(self.history)
+    def get_chats(self) -> list[ChatSummaryData]:
+        """Возвращает краткую информацию обо всех чатах."""
 
-    def get_chats(self):
-        return self.history["chats"]
+        return self.repository.list_chats()
 
-    def get_chat(self, chat_id):
-        for chat in self.history["chats"]:
-            if chat["id"] == chat_id:
-                return chat
+    def get_chat(self, chat_id: str) -> ChatData | None:
+        """Возвращает один чат вместе с сообщениями."""
 
-        return None
+        return self.repository.get_chat(chat_id)
 
-    def get_active_chat(self):
-        return self.get_chat(
-            self.history["active_chat_id"]
-        )
+    def get_active_chat(self) -> ChatData | None:
+        """Возвращает активный чат."""
 
-    def create_chat(self):
+        active_chat_id = self.repository.get_active_chat_id()
 
-        chat = {
+        if active_chat_id is None:
+            return None
+
+        return self.repository.get_chat(active_chat_id)
+
+    def create_chat(self) -> ChatData:
+        """Создаёт новый чат и делает его активным."""
+
+        chat: ChatData = {
             "id": str(uuid.uuid4()),
             "title": DEFAULT_CHAT_TITLE,
             "title_source": "default",
             "messages": [],
         }
 
-        previous_active_id = self.history["active_chat_id"]
+        self.repository.create_chat(chat)
 
-        self.history["chats"].append(chat)
-        self.history["active_chat_id"] = chat["id"]
+        saved_chat = self.repository.get_chat(chat["id"])
 
-        try:
-            self._save()
+        if saved_chat is None:
+            raise RuntimeError(
+                "Не удалось получить созданный чат из хранилища."
+            )
 
-        except Exception:
-            self.history["chats"].remove(chat)
-            self.history["active_chat_id"] = previous_active_id
-            raise
+        return saved_chat
 
-        return chat
+    def set_active_chat(self, chat_id: str) -> bool:
+        """Устанавливает активный чат."""
 
-    def set_active_chat(self, chat_id):
+        return self.repository.set_active_chat_id(chat_id)
 
-        if self.get_chat(chat_id) is None:
-            return False
-
-        previous_id = self.history["active_chat_id"]
-        self.history["active_chat_id"] = chat_id
-
-        try:
-            self._save()
-
-        except Exception:
-            self.history["active_chat_id"] = previous_id
-            raise
-
-        return True
-
-    def add_message(self, chat_id, role, content):
+    def add_message(
+        self,
+        chat_id: str,
+        role: MessageRole,
+        content: str,
+    ) -> MessageData | None:
 
         if role not in ("user", "assistant"):
             raise ValueError(
@@ -86,12 +78,12 @@ class ChatService:
                 "Содержимое сообщения должно быть строкой."
             )
 
-        chat = self.get_chat(chat_id)
+        chat = self.repository.get_chat(chat_id)
 
         if chat is None:
             return None
 
-        message = {
+        message: MessageData = {
             "id": str(uuid.uuid4()),
             "role": role,
             "content": content,
@@ -99,18 +91,14 @@ class ChatService:
 
         chat["messages"].append(message)
 
-        try:
-            self._save()
+        if not self.repository.save_chat(chat):
+            return None
 
-        except Exception:
-            chat["messages"].pop()
-            raise
+        return message.copy()
 
-        return message
+    def rename_chat(self, chat_id: str, title: str) -> bool:
 
-    def rename_chat(self, chat_id, title):
-
-        chat = self.get_chat(chat_id)
+        chat = self.repository.get_chat(chat_id)
 
         if chat is None:
             return False
@@ -125,25 +113,14 @@ class ChatService:
                 "Название чата не может быть пустым."
             )
 
-        previous_title = chat["title"]
-        previous_source = chat["title_source"]
-
         chat["title"] = title
         chat["title_source"] = "manual"
 
-        try:
-            self._save()
+        return self.repository.save_chat(chat)
 
-        except Exception:
-            chat["title"] = previous_title
-            chat["title_source"] = previous_source
-            raise
+    def set_generated_title(self, chat_id: str, title: str) -> bool:
 
-        return True
-
-    def set_generated_title(self, chat_id, title):
-
-        chat = self.get_chat(chat_id)
+        chat = self.repository.get_chat(chat_id)
 
         if chat is None:
             return False
@@ -159,26 +136,19 @@ class ChatService:
         if not title:
             return False
 
-        previous_title = chat["title"]
-        previous_source = chat["title_source"]
-
         chat["title"] = title
         chat["title_source"] = "generated"
 
-        try:
-            self._save()
+        return self.repository.save_chat(chat)
 
-        except Exception:
-            chat["title"] = previous_title
-            chat["title_source"] = previous_source
-            raise
-
-        return True
-
-    def delete_message_and_following(self, chat_id, message_id):
+    def delete_message_and_following(
+        self,
+        chat_id: str,
+        message_id: str,
+    ) -> list[MessageData] | None:
         """Удаляет выбранное сообщение и всю последующую часть чата."""
 
-        chat = self.get_chat(chat_id)
+        chat = self.repository.get_chat(chat_id)
 
         if chat is None:
             return None
@@ -191,31 +161,30 @@ class ChatService:
                 for index, message in enumerate(messages)
                 if message["id"] == message_id
             ),
-            None
+            None,
         )
 
         if message_index is None:
             return None
 
-        # Запоминаем положение первого пользовательского сообщения.
         first_user_index = next(
             (
                 index
                 for index, message in enumerate(messages)
                 if message["role"] == "user"
             ),
-            None
+            None,
         )
 
-        removed_messages = messages[message_index:]
-
-        previous_title = chat["title"]
-        previous_source = chat["title_source"]
+        removed_messages = [
+            message.copy()
+            for message in messages[message_index:]
+        ]
 
         del messages[message_index:]
 
-        # Если удалили исходный запрос, автоматически созданное
-        # название больше не соответствует первому запросу.
+        # Если удалили первый пользовательский запрос,
+        # автоматически созданное название больше не подходит.
         if (
             chat["title_source"] == "generated"
             and first_user_index is not None
@@ -224,21 +193,15 @@ class ChatService:
             chat["title"] = DEFAULT_CHAT_TITLE
             chat["title_source"] = "default"
 
-        try:
-            self._save()
+        if not self.repository.save_chat(chat):
+            return None
 
-        except Exception:
-            messages.extend(removed_messages)
-            chat["title"] = previous_title
-            chat["title_source"] = previous_source
-            raise
+        return removed_messages
 
-        return [message.copy() for message in removed_messages]
-
-    def delete_chat(self, chat_id):
+    def delete_chat(self, chat_id: str) -> bool:
         """Удаляет чат и выбирает следующий активный."""
 
-        chats = self.history["chats"]
+        chats = self.repository.list_chats()
 
         chat_index = next(
             (
@@ -246,44 +209,44 @@ class ChatService:
                 for index, chat in enumerate(chats)
                 if chat["id"] == chat_id
             ),
-            None
+            None,
         )
 
         if chat_index is None:
             return False
 
-        previous_active_id = self.history["active_chat_id"]
-        removed_chat = chats.pop(chat_index)
+        next_active_chat_id = None
 
-        if previous_active_id == chat_id:
+        if self.repository.get_active_chat_id() == chat_id:
 
-            if chats:
+            remaining_chats = [
+                chat
+                for chat in chats
+                if chat["id"] != chat_id
+            ]
+
+            if remaining_chats:
                 next_index = min(
                     chat_index,
-                    len(chats) - 1
+                    len(remaining_chats) - 1,
                 )
 
-                self.history["active_chat_id"] = (
-                    chats[next_index]["id"]
-                )
+                next_active_chat_id = remaining_chats[next_index]["id"]
 
-            else:
-                self.history["active_chat_id"] = None
+        return self.repository.delete_chat(
+            chat_id,
+            next_active_chat_id=next_active_chat_id,
+        )
 
-        try:
-            self._save()
+    def edit_last_message(
+        self,
+        chat_id: str,
+        message_id: str,
+        content: str,
+    ) -> MessageData | None:
+        """Редактирует только последнее сообщение, сохраняя ID и роль."""
 
-        except Exception:
-            chats.insert(chat_index, removed_chat)
-            self.history["active_chat_id"] = previous_active_id
-            raise
-
-        return True
-
-    def edit_last_message(self, chat_id, message_id, content):
-        """Редактирует только последнее сообщение, сохраняя его ID и роль."""
-
-        chat = self.get_chat(chat_id)
+        chat = self.repository.get_chat(chat_id)
 
         if chat is None:
             return None
@@ -301,18 +264,31 @@ class ChatService:
 
         message = messages[-1]
 
-        # Защита от редактирования устаревшего или не последнего сообщения.
         if message["id"] != message_id:
             return None
 
-        previous_content = message["content"]
         message["content"] = content
 
-        try:
-            self._save()
-
-        except Exception:
-            message["content"] = previous_content
-            raise
+        if not self.repository.save_chat(chat):
+            return None
 
         return message.copy()
+
+    def search_chats(
+        self,
+        query: str,
+        *,
+        search_titles: bool = True,
+        search_messages: bool = True,
+        limit: int = 50,
+        offset: int = 0,
+    ) -> ChatSearchResponseData:
+        """Ищет чаты по названиям и содержимому сообщений."""
+
+        return self.repository.search_chats(
+            query,
+            search_titles=search_titles,
+            search_messages=search_messages,
+            limit=limit,
+            offset=offset,
+        )

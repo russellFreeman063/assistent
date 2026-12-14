@@ -65,7 +65,7 @@ class ChatOperationTests(unittest.TestCase):
             ),
         ]
 
-        return chat, messages
+        return self.chat_service.get_chat(chat["id"]), messages
 
     def test_rename_chat(self):
 
@@ -75,6 +75,8 @@ class ChatOperationTests(unittest.TestCase):
             chat["id"],
             "  Мой   новый чат  "
         )
+
+        chat = self.chat_service.get_chat(chat["id"])
 
         self.assertTrue(result)
         self.assertEqual(chat["title"], "Мой новый чат")
@@ -97,6 +99,8 @@ class ChatOperationTests(unittest.TestCase):
             chat["id"],
             messages[2]["id"]
         )
+
+        chat = self.chat_service.get_chat(chat["id"])
 
         self.assertEqual(
             [message["id"] for message in removed],
@@ -152,6 +156,8 @@ class ChatOperationTests(unittest.TestCase):
             first_message["id"]
         )
 
+        chat = self.chat_service.get_chat(chat["id"])
+
         self.assertEqual(len(removed), 2)
         self.assertEqual(chat["title"], "Новый чат")
         self.assertEqual(chat["title_source"], "default")
@@ -170,6 +176,8 @@ class ChatOperationTests(unittest.TestCase):
             chat["id"],
             messages[0]["id"]
         )
+
+        chat = self.chat_service.get_chat(chat["id"])
 
         self.assertEqual(chat["title"], "Моё название")
         self.assertEqual(chat["title_source"], "manual")
@@ -209,7 +217,7 @@ class ChatOperationTests(unittest.TestCase):
         self.assertTrue(result)
         self.assertIsNone(self.chat_service.get_active_chat())
         self.assertIsNone(
-            self.chat_service.history["active_chat_id"]
+            self.repository.get_active_chat_id()
         )
         self.assertEqual(self.llm.history, [])
 
@@ -438,6 +446,8 @@ class ChatOperationTests(unittest.TestCase):
             chat["id"]
         )
 
+        chat = self.chat_service.get_chat(chat["id"])
+
         self.assertEqual(result, "Второй запрос")
 
         # Последний ответ удалён, запрос пользователя сохранён.
@@ -475,6 +485,8 @@ class ChatOperationTests(unittest.TestCase):
             "user",
             "Ещё один запрос"
         )
+
+        chat = self.chat_service.get_chat(chat["id"])
 
         self.conversation.select_chat(chat["id"])
 
@@ -548,6 +560,8 @@ class ChatOperationTests(unittest.TestCase):
             chat["id"]
         )
 
+        chat = self.chat_service.get_chat(chat["id"])
+
         self.assertEqual(result, "Автоматическое название")
         self.assertEqual(chat["title_source"], "generated")
 
@@ -594,6 +608,8 @@ class ChatOperationTests(unittest.TestCase):
             chat["id"]
         )
 
+        chat = self.chat_service.get_chat(chat["id"])
+
         self.assertIsNone(result)
         self.assertEqual(chat["title"], "Моё название")
         self.assertEqual(chat["title_source"], "manual")
@@ -627,6 +643,8 @@ class ChatOperationTests(unittest.TestCase):
             "user",
             "Первый запрос"
         )
+
+        chat = self.chat_service.get_chat(chat["id"])
 
         self.title_generator.title = "   "
 
