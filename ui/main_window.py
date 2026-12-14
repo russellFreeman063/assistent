@@ -294,6 +294,28 @@ class AssistantWindow(QMainWindow):
 
     def start_worker(self, mode, audio=None, text=None):
 
+        # Перед любой новой генерацией восстанавливаем контекст
+        # из актуальной истории выбранного чата.
+        if mode in ("text", "voice"):
+
+            try:
+                self.conversation_service.prepare_generation(
+                    chat_id=self.current_chat_id,
+                    pending_user_text=text if mode == "text" else None,
+                )
+
+            except Exception as exc:
+
+                logger.exception(
+                    "Не удалось подготовить контекст диалога"
+                )
+
+                self.statusBar().showMessage(
+                    f"Ошибка подготовки диалога: {exc}"
+                )
+
+                return
+
         self.busy = True
         self.update_controls()
 

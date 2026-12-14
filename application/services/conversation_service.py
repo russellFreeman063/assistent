@@ -84,3 +84,54 @@ class ConversationService:
         self._synchronize_context()
 
         return True
+
+    def edit_last_message(self, chat_id, message_id, content):
+        """Редактирует последнее сообщение, не меняя текущий контекст LLM."""
+
+        return self.chat_service.edit_last_message(
+            chat_id,
+            message_id,
+            content
+        )
+
+    def prepare_generation(self, chat_id, pending_user_text=None):
+        """Восстанавливает актуальный контекст перед новой генерацией."""
+
+        chat = self.chat_service.get_chat(chat_id)
+
+        if chat is None:
+            raise ValueError("Диалог не найден.")
+
+        active_chat = self.chat_service.get_active_chat()
+
+        if active_chat is None or active_chat["id"] != chat_id:
+            raise RuntimeError(
+                "Нельзя подготовить генерацию для неактивного диалога."
+            )
+
+        messages = chat["messages"]
+
+        if pending_user_text is not None:
+
+            if not messages:
+                raise RuntimeError(
+                    "В истории отсутствует пользовательский запрос."
+                )
+
+            last_message = messages[-1]
+
+            if (
+                last_message["role"] != "user"
+                or last_message["content"] != pending_user_text
+            ):
+                raise RuntimeError(
+                    "Последний запрос не совпадает с историей диалога."
+                )
+
+            # LLMEngine.generate() самостоятельно добавит текущий запрос.
+            # Поэтому загружаем все предыдущие сообщения.
+            messages = messages[:-1]
+
+        self.llm.set_history(messages)
+
+        return chat

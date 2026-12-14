@@ -277,3 +277,40 @@ class ChatService:
             raise
 
         return True
+
+    def edit_last_message(self, chat_id, message_id, content):
+        """Редактирует только последнее сообщение, сохраняя его ID и роль."""
+
+        chat = self.get_chat(chat_id)
+
+        if chat is None:
+            return None
+
+        if not isinstance(content, str):
+            raise TypeError("Содержимое сообщения должно быть строкой.")
+
+        if not content.strip():
+            raise ValueError("Сообщение не может быть пустым.")
+
+        messages = chat["messages"]
+
+        if not messages:
+            return None
+
+        message = messages[-1]
+
+        # Защита от редактирования устаревшего или не последнего сообщения.
+        if message["id"] != message_id:
+            return None
+
+        previous_content = message["content"]
+        message["content"] = content
+
+        try:
+            self._save()
+
+        except Exception:
+            message["content"] = previous_content
+            raise
+
+        return message.copy()

@@ -275,6 +275,157 @@ class ChatOperationTests(unittest.TestCase):
             original_chats
         )
 
+    def test_edit_last_user_message(self):
+
+        chat = self.chat_service.create_chat()
+
+        message = self.chat_service.add_message(
+            chat["id"],
+            "user",
+            "Старый запрос"
+        )
+
+        self.conversation.select_chat(chat["id"])
+
+        old_context = [
+            item.copy()
+            for item in self.llm.history
+        ]
+
+        edited = self.conversation.edit_last_message(
+            chat["id"],
+            message["id"],
+            "Исправленный запрос"
+        )
+
+        self.assertEqual(edited["id"], message["id"])
+        self.assertEqual(edited["role"], "user")
+        self.assertEqual(edited["content"], "Исправленный запрос")
+
+        # Редактирование не меняет контекст LLM.
+        self.assertEqual(self.llm.history, old_context)
+
+        # После подготовки следующей генерации изменения видны.
+        self.conversation.prepare_generation(chat["id"])
+
+        self.assertEqual(
+            self.llm.history[-1]["content"],
+            "Исправленный запрос"
+        )
+
+
+    def test_edit_last_assistant_message(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        self.conversation.select_chat(chat["id"])
+
+        old_context = [
+            item.copy()
+            for item in self.llm.history
+        ]
+
+        edited = self.conversation.edit_last_message(
+            chat["id"],
+            messages[-1]["id"],
+            "Исправленный ответ"
+        )
+
+        self.assertEqual(edited["id"], messages[-1]["id"])
+        self.assertEqual(edited["role"], "assistant")
+        self.assertEqual(edited["content"], "Исправленный ответ")
+
+        self.assertEqual(self.llm.history, old_context)
+
+        self.conversation.prepare_generation(chat["id"])
+
+        self.assertEqual(
+            self.llm.history[-1]["content"],
+            "Исправленный ответ"
+        )
+
+
+    def test_cannot_edit_non_last_message(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        original_messages = [
+            message.copy()
+            for message in chat["messages"]
+        ]
+
+        result = self.chat_service.edit_last_message(
+            chat["id"],
+            messages[0]["id"],
+            "Попытка изменить первое сообщение"
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(chat["messages"], original_messages)
+
+
+    def test_edit_preserves_message_id_after_reload(self):
+
+        chat = self.chat_service.create_chat()
+
+        message = self.chat_service.add_message(
+            chat["id"],
+            "user",
+            "Исходный текст"
+        )
+
+        self.chat_service.edit_last_message(
+            chat["id"],
+            message["id"],
+            "Новый текст"
+        )
+
+        loaded = self.repository.load()
+        loaded_message = loaded["chats"][0]["messages"][0]
+
+        self.assertEqual(loaded_message["id"], message["id"])
+        self.assertEqual(loaded_message["content"], "Новый текст")
+
+
+    def test_prepare_generation_excludes_pending_user_message(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        self.chat_service.rename_chat(
+            chat["id"],
+            "Тестовый диалог"
+        )
+
+        self.conversation.select_chat(chat["id"])
+
+        self.conversation.edit_last_message(
+            chat["id"],
+            messages[-1]["id"],
+            "Исправленный предыдущий ответ"
+        )
+
+        pending_text = "Следующий запрос"
+
+        self.conversation.add_user_message(
+            chat["id"],
+            pending_text
+        )
+
+        self.conversation.prepare_generation(
+            chat["id"],
+            pending_user_text=pending_text
+        )
+
+        self.assertEqual(
+            self.llm.history[-1]["content"],
+            "Исправленный предыдущий ответ"
+        )
+
+        self.assertNotEqual(
+            self.llm.history[-1]["content"],
+            pending_text
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
