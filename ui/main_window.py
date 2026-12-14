@@ -1,9 +1,7 @@
 import logging
 
 
-from shiboken6 import isValid
-
-from PySide6.QtCore import QTimer, Qt, QSize
+from PySide6.QtCore import QTimer, Qt
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
@@ -20,7 +18,7 @@ from PySide6.QtWidgets import (
     QLineEdit,
 )
 
-from ui.chat_components import ChatListRow
+from ui.controllers.chat_history_controller import ChatHistoryController
 from ui.controllers.settings_controller import SettingsController
 from ui.assistant_worker_controller import AssistantWorkerController
 from ui.hotkey_controller import HotkeyController
@@ -41,9 +39,6 @@ class AssistantWindow(QMainWindow):
 
         self.chat_backup_service = context.chat_backup_service
         self.chat_dialogs = ChatDialogs(self)
-
-        self.search_mode = False
-        self.chat_rows = {}
 
         # Прикладные сервисы
         self.assistant_service = context.assistant_service
@@ -279,13 +274,25 @@ class AssistantWindow(QMainWindow):
         splitter.setSizes([72, 260, 768])
 
         main_layout.addWidget(splitter)
-
+        
+        # Контроллер настроек
         self.settings_controller = SettingsController(
             parent=self,
             settings_service=self.settings_service,
             hotkey_controller=self.hotkey_controller,
             message_view=self.messages,
             status_bar=self.statusBar(),
+        )
+
+        self.history_controller = ChatHistoryController(
+            chat_service=self.chat_service,
+            chat_list=self.chat_list,
+            history_nav_button=self.history_nav_button,
+            search_nav_button=self.search_nav_button,
+            search_input=self.search_input,
+            current_chat_id_provider=lambda: self.current_chat_id,
+            on_chat_selected=self.on_chat_selected,
+            on_chat_menu=self.show_chat_menu,
         )
 
         # --------------------------------------------------
@@ -300,17 +307,6 @@ class AssistantWindow(QMainWindow):
         self.skip_button.clicked.connect(self.skip_response)
 
         self.new_chat_button.clicked.connect(self.new_chat)
-
-        self.chat_list.currentItemChanged.connect(
-            self.on_chat_selected
-        )
-
-        self.history_nav_button.clicked.connect(self.show_history)
-        self.search_nav_button.clicked.connect(self.toggle_search)
-
-        self.search_input.textChanged.connect(
-            self.perform_search
-        )
 
         self.restore_button.clicked.connect(self.restore_chat)
 
@@ -355,100 +351,26 @@ class AssistantWindow(QMainWindow):
         if active_chat is None:
             active_chat = chats[-1]
 
-        self.refresh_chat_list(active_chat["id"])
+        self.history_controller.refresh_chat_list(
+            active_chat["id"]
+        )
+        
         self.load_chat(active_chat["id"])
-
-
-    def refresh_chat_list(self, selected_id=None):
-
-        if selected_id is None:
-            selected_id = self.current_chat_id
-
-        self.chat_list.blockSignals(True)
-
-        # Сначала освобождаем ссылки на старые виджеты.
-        self.chat_rows.clear()
-
-        # Затем удаляем старые элементы списка.
-        self.chat_list.clear()
-
-        selected_item = None
-
-        # В интерфейсе новые чаты находятся сверху.
-        chats = reversed(self.chat_service.get_chats())
-
-        for chat in chats:
-
-            chat_id = chat["id"]
-
-            item = QListWidgetItem()
-            item.setData(Qt.ItemDataRole.UserRole, chat_id)
-            item.setSizeHint(QSize(200, 42))
-
-            self.chat_list.addItem(item)
-
-            row = ChatListRow(
-                title=chat["title"],
-                on_select=lambda checked=False, item=item: (
-                self.chat_list.setCurrentItem(item)
-            ),
-                on_menu=lambda position, chat_id=chat_id: (
-                    self.show_chat_menu(chat_id, position)
-                ),
-            )
-
-            self.chat_list.setItemWidget(item, row)
-            self.chat_rows[chat_id] = row
-
-            if chat_id == selected_id:
-                selected_item = item
-
-        if selected_item is not None:
-            self.chat_list.setCurrentItem(selected_item)
-
-        self.chat_list.blockSignals(False)
-
-        self.update_chat_row_selection()
-
-
-    def update_chat_row_selection(self):
-
-        for chat_id, row in self.chat_rows.items():
-
-            # Проверяем, существует ли ещё C++-объект Qt.
-            if not isValid(row):
-                continue
-
-            row.set_selected(
-                chat_id == self.current_chat_id
-            )
-
-
-    def refresh_sidebar(self):
-
-        if self.search_mode and self.search_input.text().strip():
-            self.perform_search()
-        else:
-            self.refresh_chat_list(self.current_chat_id)
-
 
     def update_chat_title(self, chat_id):
 
         chat = self.chat_service.get_chat(chat_id)
 
         if chat is None:
-            return
-
-        row = self.chat_rows.get(chat_id)
-
-        if row is not None:
-            row.set_title(chat["title"])
+                return
 
         if chat_id == self.current_chat_id:
             self.chat_title_button.setText(chat["title"])
 
-        self.refresh_sidebar()
-
+        self.history_controller.update_chat_title(
+            chat_id,
+            chat["title"],
+        )
 
     def on_title_generated(self, chat_id, title):
 
@@ -458,7 +380,6 @@ class AssistantWindow(QMainWindow):
         )
 
         self.update_chat_title(chat_id)
-
 
     def load_chat(self, chat_id):
 
@@ -489,8 +410,7 @@ class AssistantWindow(QMainWindow):
         cursor.movePosition(QTextCursor.MoveOperation.End)
         self.messages.setTextCursor(cursor)
 
-        self.update_chat_row_selection()
-
+        self.history_controller.update_selection()
 
     def on_chat_selected(self, current, previous):
 
@@ -504,112 +424,6 @@ class AssistantWindow(QMainWindow):
 
         if chat_id:
             self.load_chat(chat_id)
-
-    # --------------------------------------------------
-    # Поиск
-    # --------------------------------------------------
-
-    def show_history(self):
-
-        self.search_mode = False
-
-        self.search_input.clear()
-        self.search_input.hide()
-
-        self.history_nav_button.setChecked(True)
-        self.search_nav_button.setChecked(False)
-
-        self.refresh_chat_list(self.current_chat_id)
-
-
-    def toggle_search(self):
-
-        if self.search_mode:
-            self.show_history()
-            return
-
-        self.search_mode = True
-
-        self.search_input.show()
-        self.search_input.clear()
-        self.search_input.setFocus()
-
-        self.history_nav_button.setChecked(False)
-        self.search_nav_button.setChecked(True)
-
-        self.refresh_chat_list(self.current_chat_id)
-
-
-    def perform_search(self):
-
-        if not self.search_mode:
-            return
-
-        query = self.search_input.text().strip()
-
-        if not query:
-            self.refresh_chat_list(self.current_chat_id)
-            return
-
-        response = self.chat_service.search_chats(
-            query,
-            search_titles=True,
-            search_messages=True,
-            limit=50,
-            offset=0,
-        )
-
-        self.chat_list.blockSignals(True)
-
-        # В режиме поиска используются обычные элементы списка,
-        # а не ChatListRow. Старые ссылки нужно удалить.
-        self.chat_rows.clear()
-        self.chat_list.clear()
-
-        selected_item = None
-
-        # Новые чаты отображаем первыми.
-        for result in reversed(response["results"]):
-
-            chat = result["chat"]
-
-            for match in result["matches"]:
-
-                if match["field"] == "title":
-                    match_label = "Название"
-
-                elif match["role"] == "user":
-                    match_label = "Вы"
-
-                else:
-                    match_label = "Ассистент"
-
-                item = QListWidgetItem(
-                    f'{chat["title"]}\n'
-                    f'{match_label}: {match["snippet"]}'
-                )
-
-                item.setSizeHint(QSize(220, 58))
-                item.setData(
-                    Qt.ItemDataRole.UserRole,
-                    chat["id"]
-                )
-
-                item.setData(
-                    Qt.ItemDataRole.UserRole + 1,
-                    match["message_id"]
-                )
-
-                self.chat_list.addItem(item)
-
-                if chat["id"] == self.current_chat_id:
-                    if selected_item is None:
-                        selected_item = item
-
-        if selected_item is not None:
-            self.chat_list.setCurrentItem(selected_item)
-
-        self.chat_list.blockSignals(False)
 
     # --------------------------------------------------
     # Меню чата
@@ -749,7 +563,7 @@ class AssistantWindow(QMainWindow):
 
         # Импорт создаёт новый чат с новыми ID.
         # Выбираем его для контекста LLM.
-        self.show_history()
+        self.history_controller.show_history()
 
         self.refresh_chat_list(imported_chat["id"])
         self.load_chat(imported_chat["id"])
@@ -801,10 +615,12 @@ class AssistantWindow(QMainWindow):
         if active_chat is None:
             active_chat = self.conversation_service.create_chat()
 
-        if self.search_mode:
-            self.show_history()
+        if self.history_controller.search_mode:
+            self.history_controller.show_history()
 
-        self.refresh_chat_list(active_chat["id"])
+        self.history_controller.refresh_chat_list(
+            active_chat["id"]
+        )
         self.load_chat(active_chat["id"])
 
         self.statusBar().showMessage(
@@ -1192,7 +1008,7 @@ class AssistantWindow(QMainWindow):
         if self.busy or self.recording:
             return
 
-        self.show_history()
+        self.history_controller.show_history()
 
         chat = self.conversation_service.create_chat()
 
