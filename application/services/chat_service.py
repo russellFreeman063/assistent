@@ -35,6 +35,73 @@ class ChatService:
 
         return self.repository.get_chat(active_chat_id)
 
+    def import_chat(self, source_chat: ChatData) -> ChatData:
+        """
+        Создаёт новый чат из импортированных данных.
+
+        ID исходного чата и сообщений не сохраняются:
+        для всех объектов генерируются новые ID.
+        """
+
+        if not isinstance(source_chat, dict):
+            raise TypeError("Данные импортируемого чата должны быть словарём.")
+
+        title = source_chat.get("title")
+        title_source = source_chat.get("title_source")
+        source_messages = source_chat.get("messages")
+
+        if not isinstance(title, str) or not title.strip():
+            raise ValueError("Некорректное название импортируемого чата.")
+
+        if title_source not in ("default", "generated", "manual"):
+            raise ValueError("Некорректный источник названия чата.")
+
+        if not isinstance(source_messages, list):
+            raise ValueError("Список сообщений должен быть списком.")
+
+        imported_messages = []
+
+        for message in source_messages:
+
+            if not isinstance(message, dict):
+                raise ValueError("Некорректный формат импортируемого сообщения.")
+
+            role = message.get("role")
+            content = message.get("content")
+
+            if role not in ("user", "assistant"):
+                raise ValueError("Недопустимая роль импортируемого сообщения.")
+
+            if not isinstance(content, str):
+                raise ValueError("Содержимое сообщения должно быть строкой.")
+
+            imported_messages.append({
+                "id": str(uuid.uuid4()),
+                "role": role,
+                "content": content,
+            })
+
+        imported_chat: ChatData = {
+            "id": str(uuid.uuid4()),
+            "title": title,
+            "title_source": title_source,
+            "messages": imported_messages,
+        }
+
+        self.repository.create_chat(
+            imported_chat,
+            activate=True,
+        )
+
+        saved_chat = self.repository.get_chat(imported_chat["id"])
+
+        if saved_chat is None:
+            raise RuntimeError(
+                "Не удалось получить импортированный чат из хранилища."
+            )
+
+        return saved_chat
+    
     def create_chat(self) -> ChatData:
         """Создаёт новый чат и делает его активным."""
 

@@ -6,8 +6,10 @@ from application.services.recording import RecordingService
 from application.services.chat_service import ChatService
 from application.services.conversation_service import ConversationService
 from application.services.settings_service import SettingsService
+from application.services.chat_backup_service import ChatBackupService
 
 from infrastructure.storage.json_chat_repository import JsonChatRepository
+from infrastructure.backups.json_chat_backup_codec import JsonChatBackupCodec
 from core.llm import LLMEngine
 from core.llm.providers.ollama import OllamaProvider
 from core.llm.title_generator import LLMTitleGenerator
@@ -27,6 +29,7 @@ class ApplicationContext:
     assistant_service: AssistantService
     recording_service: RecordingService
     chat_service: ChatService
+    chat_backup_service: ChatBackupService
     conversation_service: ConversationService
     settings_service: SettingsService
 
@@ -81,6 +84,11 @@ def create_application_context() -> ApplicationContext:
         repository=chat_repository
     )
 
+    chat_backup_service = ChatBackupService(
+        chat_service=chat_service,
+        codec=JsonChatBackupCodec(),
+    )
+
     conversation_service = ConversationService(
         chat_service=chat_service,
         llm=llm,
@@ -95,4 +103,5 @@ def create_application_context() -> ApplicationContext:
         chat_service=chat_service,
         conversation_service=conversation_service,
         settings_service=settings_service,
+        chat_backup_service=chat_backup_service,
     )
