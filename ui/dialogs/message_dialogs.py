@@ -4,6 +4,7 @@ from PySide6.QtWidgets import (
     QDialog,
     QHBoxLayout,
     QLabel,
+    QMessageBox,
     QPushButton,
     QPlainTextEdit,
     QVBoxLayout,
@@ -97,3 +98,38 @@ class MessageDialogs:
             dialog.setStyleSheet(app.styleSheet())
 
         dialog.exec()
+        
+    def confirm_delete_message(self, count):
+
+        dialog = QMessageBox(self.parent)
+
+        dialog.setWindowTitle("Удаление сообщений")
+        dialog.setIcon(QMessageBox.Icon.Question)
+
+        dialog.setText(
+            "Удалить выбранное сообщение и все последующие сообщения?"
+        )
+
+        dialog.setInformativeText(
+            f"Будет удалено сообщений: {count}."
+        )
+
+        dialog.setStandardButtons(
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No
+        )
+
+        dialog.setDefaultButton(
+            QMessageBox.StandardButton.No
+        )
+
+        app = QApplication.instance()
+
+        if app is not None:
+            dialog.setPalette(app.palette())
+            dialog.setStyleSheet(app.styleSheet())
+
+        return (
+            dialog.exec()
+            == QMessageBox.StandardButton.Yes
+        )      

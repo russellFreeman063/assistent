@@ -15,6 +15,12 @@ class ChatListRow(QWidget):
         self.on_menu = on_menu
 
         self.setObjectName("ChatListRow")
+        
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
+        
         self.setMouseTracking(True)
 
         layout = QHBoxLayout(self)
@@ -44,11 +50,14 @@ class ChatListRow(QWidget):
         self.title_button.setText(title)
 
     def set_selected(self, selected):
-        self.setProperty("selected", selected)
 
-        self.style().unpolish(self)
-        self.style().polish(self)
-        self.update()
+        self.setProperty("selected", selected)
+        self.title_button.setProperty("selected", selected)
+
+        for widget in (self, self.title_button):
+            widget.style().unpolish(widget)
+            widget.style().polish(widget)
+            widget.update()
 
     def enterEvent(self, event):
         self.menu_button.setVisible(True)

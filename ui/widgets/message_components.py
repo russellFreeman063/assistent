@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QLabel,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QVBoxLayout,
     QWidget,
 )
@@ -50,51 +51,117 @@ class MessageCard(QFrame):
         self.on_regenerate = on_regenerate
 
         self.setObjectName("MessageCard")
-        self.setProperty("role", self.role)
+        self.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
 
-        card_layout = QVBoxLayout(self)
-        card_layout.setContentsMargins(14, 10, 14, 10)
-        card_layout.setSpacing(7)
+        self.setSizePolicy(
+            QSizePolicy.Policy.Preferred,
+            QSizePolicy.Policy.Maximum,
+        )
 
         if self.role == "user":
-            role_text = "Вы"
+            bubble_name = "MessageBubbleUser"
+            alignment = Qt.AlignmentFlag.AlignRight
         else:
-            role_text = "Ассистент"
+            bubble_name = "MessageBubbleAssistant"
+            alignment = Qt.AlignmentFlag.AlignLeft
+
+        # Внешний контейнер: пузырь + панель действий.
+
+        root_layout = QVBoxLayout(self)
+        root_layout.setContentsMargins(0, 0, 0, 0)
+        root_layout.setSpacing(3)
+
+        # --------------------------------------------------
+        # Пузырь сообщения
+        # --------------------------------------------------
+
+        self.bubble = QFrame()
+        self.bubble.setObjectName(bubble_name)
+
+        self.bubble.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True,
+        )
+
+        self.bubble.setSizePolicy(
+            QSizePolicy.Policy.Preferred,
+            QSizePolicy.Policy.Maximum,
+        )
+
+        bubble_layout = QVBoxLayout(self.bubble)
+        bubble_layout.setContentsMargins(12, 8, 12, 8)
+        bubble_layout.setSpacing(5)
+
+        role_text = (
+            "Вы" if self.role == "user" else "Ассистент"
+        )
 
         self.role_label = ClickableLabel(role_text)
         self.role_label.setObjectName("MessageRole")
+
+        self.role_label.setVisible(
+            self.role == "assistant"
+        )
+
         self.role_label.clicked.connect(
             lambda: self.activated.emit(self)
         )
 
-        card_layout.addWidget(self.role_label)
+        bubble_layout.addWidget(self.role_label)
 
         self.content_label = ClickableLabel(self.content)
         self.content_label.setObjectName("MessageContent")
         self.content_label.setWordWrap(True)
+
         self.content_label.setTextFormat(
             Qt.TextFormat.PlainText
         )
+
         self.content_label.setTextInteractionFlags(
             Qt.TextInteractionFlag.TextSelectableByMouse
         )
+
         self.content_label.clicked.connect(
             lambda: self.activated.emit(self)
         )
 
-        card_layout.addWidget(self.content_label)
+        bubble_layout.addWidget(self.content_label)
+
+        root_layout.addWidget(
+            self.bubble,
+            0,
+            alignment,
+        )
+
+        # --------------------------------------------------
+        # Панель действий под пузырём
+        # --------------------------------------------------
 
         self.actions_widget = QWidget()
         self.actions_widget.setObjectName("MessageActions")
 
+        self.actions_widget.setFixedHeight(30)
+
         actions_layout = QHBoxLayout(self.actions_widget)
-        actions_layout.setContentsMargins(0, 5, 0, 0)
-        actions_layout.setSpacing(6)
+        actions_layout.setContentsMargins(0, 0, 0, 0)
+        actions_layout.setSpacing(4)
+
+        if self.role == "user":
+            actions_alignment = Qt.AlignmentFlag.AlignRight
+        else:
+            actions_alignment = Qt.AlignmentFlag.AlignLeft
 
         if not streaming:
 
             self.delete_button = QPushButton("Удалить")
-            self.delete_button.setObjectName("MessageAction")
+            self._configure_action_button(
+                self.delete_button,
+                68,
+            )
+
             self.delete_button.clicked.connect(
                 lambda checked=False: self.on_delete(
                     self.message_id
@@ -105,8 +172,12 @@ class MessageCard(QFrame):
 
             if is_last:
 
-                self.edit_button = QPushButton("Редактировать")
-                self.edit_button.setObjectName("MessageAction")
+                self.edit_button = QPushButton("Изменить")
+                self._configure_action_button(
+                    self.edit_button,
+                    76,
+                )
+
                 self.edit_button.clicked.connect(
                     lambda checked=False: self.on_edit(
                         self.message_id,
@@ -118,10 +189,12 @@ class MessageCard(QFrame):
 
             if can_regenerate:
 
-                self.regenerate_button = QPushButton(
-                    "Перегенерировать"
+                self.regenerate_button = QPushButton("Повторить")
+                self._configure_action_button(
+                    self.regenerate_button,
+                    76,
                 )
-                self.regenerate_button.setObjectName("MessageAction")
+
                 self.regenerate_button.clicked.connect(
                     lambda checked=False: self.on_regenerate(
                         self.message_id
@@ -131,10 +204,6 @@ class MessageCard(QFrame):
                 actions_layout.addWidget(
                     self.regenerate_button
                 )
-
-        card_layout.addWidget(self.actions_widget)
-
-        self.actions_widget.setVisible(False)
 
         self.action_buttons = [
             button
@@ -146,12 +215,51 @@ class MessageCard(QFrame):
             if button is not None
         ]
 
+        # Ширина панели не зависит от того, видны ли кнопки.
+        # Это сохраняет геометрию сообщения.
+
+        if self.action_buttons:
+
+            actions_width = (
+                sum(button.width() for button in self.action_buttons)
+                + actions_layout.spacing()
+                * (len(self.action_buttons) - 1)
+            )
+
+            self.actions_widget.setFixedWidth(actions_width)
+
+        else:
+            self.actions_widget.setFixedWidth(1)
+
+        for button in self.action_buttons:
+            button.setVisible(False)
+
+        root_layout.addWidget(
+            self.actions_widget,
+            0,
+            actions_alignment,
+        )
+
+    @staticmethod
+    def _configure_action_button(button, width):
+
+        button.setObjectName("MessageAction")
+        button.setFixedSize(width, 26)
+
+        button.setCursor(
+            Qt.CursorShape.PointingHandCursor
+        )
+
     def set_actions_visible(self, visible):
 
         if self.streaming:
             visible = False
 
-        self.actions_widget.setVisible(visible)
+        # Контейнер остаётся на месте.
+        # Меняется только видимость самих кнопок.
+
+        for button in self.action_buttons:
+            button.setVisible(visible)
 
     def set_actions_enabled(self, enabled):
 
@@ -162,8 +270,7 @@ class MessageCard(QFrame):
 
         self.content = content
         self.content_label.setText(content)
-
-
+        self.updateGeometry()
 class MessageListView(QWidget):
 
     def __init__(self, parent=None):
@@ -171,6 +278,8 @@ class MessageListView(QWidget):
 
         self.messages = []
         self.cards = {}
+        self.card_rows = {}
+
         self.active_card = None
         self.streaming_card = None
 
@@ -188,12 +297,11 @@ class MessageListView(QWidget):
 
         self.content_layout = QVBoxLayout(self.content_widget)
         self.content_layout.setContentsMargins(18, 14, 18, 14)
-        self.content_layout.setSpacing(10)
+        self.content_layout.setSpacing(8)
 
         self.content_layout.addStretch(1)
 
         self.scroll_area.setWidget(self.content_widget)
-
         root_layout.addWidget(self.scroll_area)
 
     # --------------------------------------------------
@@ -204,7 +312,9 @@ class MessageListView(QWidget):
 
         self.active_card = None
         self.streaming_card = None
+
         self.cards.clear()
+        self.card_rows.clear()
 
         while self.content_layout.count():
 
@@ -218,16 +328,83 @@ class MessageListView(QWidget):
 
     def _insert_card(self, card):
 
-        # Последний элемент layout — растягивающий spacer.
-        index = max(0, self.content_layout.count() - 1)
+        row = QWidget(self.content_widget)
+        row.setObjectName("MessageRow")
 
-        self.content_layout.insertWidget(index, card)
+        row_layout = QHBoxLayout(row)
+        row_layout.setContentsMargins(0, 0, 0, 0)
+        row_layout.setSpacing(0)
+
+        if card.role == "user":
+
+            row_layout.addStretch(1)
+
+            row_layout.addWidget(
+                card,
+                0,
+                Qt.AlignmentFlag.AlignRight,
+            )
+
+        else:
+
+            row_layout.addWidget(
+                card,
+                0,
+                Qt.AlignmentFlag.AlignLeft,
+            )
+
+            row_layout.addStretch(1)
+
+        index = max(0, self.content_layout.count() - 1)
+        self.content_layout.insertWidget(index, row)
+
+        self.card_rows[id(card)] = row
 
         card.activated.connect(self._activate_card)
+
+        self._update_card_width(card)
+
+    def _update_card_width(self, card):
+
+        viewport_width = self.scroll_area.viewport().width()
+        available_width = max(1, viewport_width - 24)
+
+        max_width = max(
+            1,
+            int(available_width * 0.72),
+        )
+
+        action_width = card.actions_widget.width()
+
+        min_width = min(
+            max_width,
+            max(140, action_width),
+        )
+
+        card.setMinimumWidth(min_width)
+        card.setMaximumWidth(max_width)
+
+    def _update_all_card_widths(self):
+
+        for card in self.cards.values():
+            self._update_card_width(card)
+
+        if self.streaming_card is not None:
+            self._update_card_width(self.streaming_card)
+
+    def resizeEvent(self, event):
+
+        super().resizeEvent(event)
+
+        QTimer.singleShot(
+            0,
+            self._update_all_card_widths,
+        )
 
     def _activate_card(self, card):
 
         if self.active_card is card:
+
             card.set_actions_visible(False)
             self.active_card = None
             return
@@ -240,9 +417,8 @@ class MessageListView(QWidget):
 
     def _scroll_to_bottom(self):
 
-        self.scroll_area.verticalScrollBar().setValue(
-            self.scroll_area.verticalScrollBar().maximum()
-        )
+        scrollbar = self.scroll_area.verticalScrollBar()
+        scrollbar.setValue(scrollbar.maximum())
 
     # --------------------------------------------------
     # Создание карточки
@@ -307,9 +483,9 @@ class MessageListView(QWidget):
 
             can_regenerate = (
                 is_last
-                and message["role"] == "assistant"
+                and message.get("role") == "assistant"
                 and total >= 2
-                and self.messages[-2]["role"] == "user"
+                and self.messages[-2].get("role") == "user"
             )
 
             self._create_card(
@@ -318,12 +494,12 @@ class MessageListView(QWidget):
                 can_regenerate=can_regenerate,
             )
 
+        QTimer.singleShot(0, self._update_all_card_widths)
         QTimer.singleShot(0, self._scroll_to_bottom)
 
     def add_message(self, message):
 
         self.messages.append(message.copy())
-
         self.set_messages(self.messages)
 
     # --------------------------------------------------
@@ -368,8 +544,11 @@ class MessageListView(QWidget):
         if card is None:
             return
 
-        self.content_layout.removeWidget(card)
-        card.deleteLater()
+        row = self.card_rows.pop(id(card), None)
+
+        if row is not None:
+            self.content_layout.removeWidget(row)
+            row.deleteLater()
 
         if self.active_card is card:
             self.active_card = None

@@ -16,6 +16,10 @@ def build_stylesheet(theme="dark", font_size=14):
             "text": "#f2f3f5",
             "muted": "#b5bac1",
             "border": "#3f4147",
+            "assistant_bubble": "#2b3038",
+            "user_bubble": "#304d70",
+            "assistant_bubble_border": "#454b55",
+            "user_bubble_border": "#45678f",
         }
 
     else:
@@ -31,6 +35,10 @@ def build_stylesheet(theme="dark", font_size=14):
             "text": "#25272c",
             "muted": "#626a73",
             "border": "#d5d8de",
+            "assistant_bubble": "#ffffff",
+            "user_bubble": "#dce9ff",
+            "assistant_bubble_border": "#d5d9e0",
+            "user_bubble_border": "#bfd5f4",
         }
 
     return f"""
@@ -139,29 +147,41 @@ def build_stylesheet(theme="dark", font_size=14):
         outline: none;
     }}
 
-    QListWidget::item {{
-        border: none;
-        padding: 2px;
+    QListWidget::item:selected {{
+        background-color: {colors["selected"]};
+        color: {colors["text"]};
+        border-radius: 6px;
     }}
 
     QWidget#ChatListRow {{
         background-color: transparent;
-        border-radius: 5px;
+        border: 1px solid transparent;
+        border-left: 4px solid transparent;
+        border-radius: 6px;
     }}
 
     QWidget#ChatListRow[selected="true"] {{
         background-color: {colors["selected"]};
+        border-color: {colors["accent"]};
     }}
 
     QPushButton#ChatRowTitle {{
         background-color: transparent;
+        color: {colors["text"]};
         text-align: left;
         padding: 7px;
         border: none;
+        border-radius: 4px;
     }}
 
     QPushButton#ChatRowTitle:hover {{
+        background-color: {colors["button_hover"]};
+    }}
+
+    QPushButton#ChatRowTitle[selected="true"] {{
         background-color: transparent;
+        color: {colors["text"]};
+        font-weight: 600;
     }}
 
     QToolButton#ChatRowMenu {{
@@ -183,51 +203,56 @@ def build_stylesheet(theme="dark", font_size=14):
         selection-background-color: {colors["accent"]};
     }}
     
-    # Область сообщений
+    /* Область сообщений */
 
     QScrollArea#MessageScrollArea {{
         background-color: {colors["window"]};
         border: none;
     }}
 
-    QWidget#MessageListContent {{
-        background-color: {colors["window"]};
+    QWidget#MessageListContent,
+    QWidget#MessageRow,
+    QWidget#MessageHeader,
+    QWidget#MessageActions {{
+        background-color: transparent;
+    }}
+    
+    QFrame#MessageBubbleAssistant {{
+        background-color: {colors["assistant_bubble"]};
+        border: 1px solid {colors["assistant_bubble_border"]};
+        border-radius: 12px;
     }}
 
-    QFrame#MessageCard {{
-        background-color: {colors["panel"]};
-        border: 1px solid {colors["border"]};
-        border-left: 4px solid {colors["accent"]};
-        border-radius: 8px;
+    QFrame#MessageBubbleUser {{
+        background-color: {colors["user_bubble"]};
+        border: 1px solid {colors["user_bubble_border"]};
+        border-radius: 12px;
     }}
 
-    QFrame#MessageCard[role="assistant"] {{
-        border-left-color: {colors["accent"]};
-    }}
-
-    QFrame#MessageCard[role="user"] {{
-        border-left-color: {colors["muted"]};
+    QFrame#MessageBubbleAssistant QLabel,
+    QFrame#MessageBubbleUser QLabel {{
+        background-color: transparent;
+        border: none;
     }}
 
     QLabel#MessageRole {{
         color: {colors["muted"]};
+        font-size: {max(9, font_size - 2)}pt;
         font-weight: 600;
     }}
 
     QLabel#MessageContent {{
         background-color: transparent;
-        padding: 3px 0;
-    }}
-
-    QWidget#MessageActions {{
-        background-color: transparent;
+        padding: 1px 0;
     }}
 
     QPushButton#MessageAction {{
         background-color: {colors["button"]};
+        color: {colors["text"]};
         border: 1px solid {colors["border"]};
-        padding: 6px 10px;
         border-radius: 5px;
+        padding: 3px 5px;
+        font-size: 9pt;
     }}
 
     QPushButton#MessageAction:hover {{
@@ -255,7 +280,7 @@ def build_stylesheet(theme="dark", font_size=14):
         background-color: {colors["accent"]};
     }}
 
-    # Диалоговые окна
+    /* Диалоговые окна */
     QDialog,
     QMessageBox,
     QFileDialog,

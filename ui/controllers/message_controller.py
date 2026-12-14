@@ -85,6 +85,27 @@ class MessageController:
         if chat is None:
             return
 
+        messages = chat["messages"]
+
+        message_index = next(
+            (
+                index
+                for index, message in enumerate(messages)
+                if message["id"] == message_id
+            ),
+            None,
+        )
+
+        if message_index is None:
+            return
+
+        messages_to_delete = len(messages) - message_index
+
+        if not self.dialogs.confirm_delete_message(
+            messages_to_delete
+        ):
+            return
+
         removed = (
             self.conversation_service.delete_message_and_following(
                 chat["id"],
