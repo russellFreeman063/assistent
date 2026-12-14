@@ -182,6 +182,69 @@ def build_stylesheet(theme="dark", font_size=14):
         padding: 10px;
         selection-background-color: {colors["accent"]};
     }}
+    
+    # Область сообщений
+
+    QScrollArea#MessageScrollArea {{
+        background-color: {colors["window"]};
+        border: none;
+    }}
+
+    QWidget#MessageListContent {{
+        background-color: {colors["window"]};
+    }}
+
+    QFrame#MessageCard {{
+        background-color: {colors["panel"]};
+        border: 1px solid {colors["border"]};
+        border-left: 4px solid {colors["accent"]};
+        border-radius: 8px;
+    }}
+
+    QFrame#MessageCard[role="assistant"] {{
+        border-left-color: {colors["accent"]};
+    }}
+
+    QFrame#MessageCard[role="user"] {{
+        border-left-color: {colors["muted"]};
+    }}
+
+    QLabel#MessageRole {{
+        color: {colors["muted"]};
+        font-weight: 600;
+    }}
+
+    QLabel#MessageContent {{
+        background-color: transparent;
+        padding: 3px 0;
+    }}
+
+    QWidget#MessageActions {{
+        background-color: transparent;
+    }}
+
+    QPushButton#MessageAction {{
+        background-color: {colors["button"]};
+        border: 1px solid {colors["border"]};
+        padding: 6px 10px;
+        border-radius: 5px;
+    }}
+
+    QPushButton#MessageAction:hover {{
+        background-color: {colors["button_hover"]};
+    }}
+
+    QPushButton#MessageAction:disabled {{
+        color: {colors["muted"]};
+    }}
+
+    QPlainTextEdit {{
+        background-color: {colors["input"]};
+        color: {colors["text"]};
+        border: 1px solid {colors["border"]};
+        border-radius: 5px;
+        padding: 8px;
+    }}
 
     QSplitter::handle:horizontal {{
         width: 5px;

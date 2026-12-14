@@ -2,7 +2,6 @@ import logging
 
 
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
@@ -12,7 +11,6 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QSplitter,
-    QTextEdit,
     QVBoxLayout,
     QWidget,
     QLineEdit,
@@ -23,6 +21,9 @@ from ui.controllers.settings_controller import SettingsController
 from ui.assistant_worker_controller import AssistantWorkerController
 from ui.hotkey_controller import HotkeyController
 from ui.dialogs.chat_dialogs import ChatDialogs
+from ui.widgets.message_components import MessageListView
+from ui.controllers.message_controller import MessageController
+from ui.dialogs.message_dialogs import MessageDialogs
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -218,12 +219,8 @@ class AssistantWindow(QMainWindow):
 
         # Окно сообщений
 
-        self.messages = QTextEdit()
+        self.messages = MessageListView()
         self.messages.setObjectName("MessagesView")
-        self.messages.setReadOnly(True)
-        self.messages.setPlaceholderText(
-            "Здесь будет история переписки..."
-        )
 
         chat_layout.addWidget(self.messages, 1)
 
@@ -293,6 +290,18 @@ class AssistantWindow(QMainWindow):
             current_chat_id_provider=lambda: self.current_chat_id,
             on_chat_selected=self.on_chat_selected,
             on_chat_menu=self.show_chat_menu,
+        )
+        
+        self.message_controller = MessageController(
+            chat_service=self.chat_service,
+            conversation_service=self.conversation_service,
+            message_view=self.messages,
+            dialogs=MessageDialogs(self),
+            current_chat_id_provider=lambda: self.current_chat_id,
+            is_busy_provider=lambda: self.busy or self.recording,
+            on_chat_updated=self.update_chat_title,
+            on_regenerate=self.regenerate_answer,
+            status_bar=self.statusBar(),
         )
 
         # --------------------------------------------------
@@ -393,22 +402,7 @@ class AssistantWindow(QMainWindow):
         self.chat_title_button.setText(chat["title"])
         self.chat_title_button.setEnabled(True)
 
-        self.messages.clear()
-
-        for message in chat["messages"]:
-
-            role = message.get("role")
-            content = message.get("content", "")
-
-            if role == "user":
-                self.messages.append(f"Вы: {content}")
-
-            elif role == "assistant":
-                self.messages.append(f"Ассистент: {content}")
-
-        cursor = self.messages.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-        self.messages.setTextCursor(cursor)
+        self.messages.set_messages(chat["messages"])
 
         self.history_controller.update_selection()
 
@@ -680,24 +674,47 @@ class AssistantWindow(QMainWindow):
     def save_user_message(self, text):
 
         if self.current_chat_id is None:
-            return
+            return None
 
-        self.conversation_service.add_user_message(
+        message = self.conversation_service.add_user_message(
             self.current_chat_id,
-            text
+            text,
         )
 
+        if message is None:
+            self.statusBar().showMessage(
+                "Не удалось сохранить сообщение."
+            )
+            return None
+
+        self.messages.add_message(message)
+
         self.update_chat_title(self.current_chat_id)
+
+        return message
 
     def on_answer_completed(self, answer):
 
         if self.current_chat_id is None:
             return
 
-        self.conversation_service.add_assistant_message(
+        message = self.conversation_service.add_assistant_message(
             self.current_chat_id,
-            answer
+            answer,
         )
+
+        if message is None:
+            logger.error(
+                "Не удалось сохранить ответ ассистента."
+            )
+            return
+
+        chat = self.chat_service.get_chat(
+            self.current_chat_id
+        )
+
+        if chat is not None:
+            self.messages.set_messages(chat["messages"])
 
     # --------------------------------------------------
     # Отправка текста
@@ -714,8 +731,6 @@ class AssistantWindow(QMainWindow):
             return
 
         self.input_field.clear()
-
-        self.messages.append(f"Вы: {text}")
 
         self.save_user_message(text)
 
@@ -896,16 +911,19 @@ class AssistantWindow(QMainWindow):
 
     def on_transcript(self, text):
 
-        self.messages.append(f"Вы: {text}")
+        if self.current_chat_id is None:
+            return
+
+        chat = self.chat_service.get_chat(
+            self.current_chat_id
+        )
+
+        if chat is not None:
+            self.messages.set_messages(chat["messages"])
 
     def on_assistant_started(self):
 
-        self.messages.append("Ассистент:")
-
-        cursor = self.messages.textCursor()
-        cursor.movePosition(QTextCursor.MoveOperation.End)
-
-        self.messages.setTextCursor(cursor)
+        self.messages.begin_streaming_message()
 
         self.skip_button.setEnabled(True)
 
@@ -913,15 +931,17 @@ class AssistantWindow(QMainWindow):
 
     def on_token(self, token):
 
-        cursor = self.messages.textCursor()
+        self.messages.append_streaming_text(token)
+        
+    def regenerate_answer(self, user_text):
 
-        cursor.movePosition(
-            QTextCursor.MoveOperation.End
+        if self.busy or self.recording:
+            return
+
+        self.start_worker(
+            mode="text",
+            text=user_text,
         )
-
-        cursor.insertText(token)
-
-        self.messages.setTextCursor(cursor)
 
     def skip_response(self):
 
@@ -944,24 +964,26 @@ class AssistantWindow(QMainWindow):
 
     def on_error(self, message):
 
-        logger.error("Рабочий поток сообщил об ошибке: %s", message)
-
-        self.messages.append(
-            f"Ошибка: {message}"
+        logger.error(
+            "Рабочий поток сообщил об ошибке: %s",
+            message,
         )
 
+        self.messages.cancel_streaming_message()
+
         self.statusBar().showMessage(
-            "Произошла ошибка."
+            f"Ошибка: {message}"
         )
 
     def on_worker_finished(self):
 
         logger.info("Рабочий поток завершён")
 
+        self.busy = False
+
         self.interruption_timer.stop()
 
-        self.busy = False
-        self.skip_button.setEnabled(False)
+        self.messages.cancel_streaming_message()
 
         if self.pending_voice_audio is not None:
 
@@ -978,17 +1000,17 @@ class AssistantWindow(QMainWindow):
         self.update_controls()
 
     def update_controls(self):
-
+        
         ready = not self.busy and not self.recording
-
-        self.send_button.setEnabled(ready)
-        self.input_field.setEnabled(ready)
-
+                
         self.chat_list.setEnabled(ready)
         self.new_chat_button.setEnabled(ready)
         self.restore_button.setEnabled(ready)
         self.search_input.setEnabled(ready)
 
+        self.send_button.setEnabled(ready)
+        self.input_field.setEnabled(ready)
+        
         self.chat_title_button.setEnabled(
             ready and self.current_chat_id is not None
         )
@@ -998,6 +1020,8 @@ class AssistantWindow(QMainWindow):
 
         if not self.busy:
             self.skip_button.setEnabled(False)
+            
+        self.messages.set_actions_enabled(ready)
 
     # --------------------------------------------------
     # Новый диалог
