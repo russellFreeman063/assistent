@@ -135,3 +135,57 @@ class ConversationService:
         self.llm.set_history(messages)
 
         return chat
+
+    def prepare_regeneration(self, chat_id):
+        """Удаляет последний ответ и подготавливает повторную генерацию."""
+
+        chat = self.chat_service.get_chat(chat_id)
+
+        if chat is None:
+            return None
+
+        active_chat = self.chat_service.get_active_chat()
+
+        if active_chat is None or active_chat["id"] != chat_id:
+            raise RuntimeError(
+                "Нельзя повторить генерацию для неактивного диалога."
+            )
+
+        messages = chat["messages"]
+
+        # Для повторной генерации нужны последние два сообщения:
+        # пользовательский запрос и ответ ассистента.
+        if len(messages) < 2:
+            return None
+
+        last_user_message = messages[-2]
+        last_assistant_message = messages[-1]
+
+        if (
+            last_user_message["role"] != "user"
+            or last_assistant_message["role"] != "assistant"
+        ):
+            return None
+
+        user_text = last_user_message["content"]
+
+        if not isinstance(user_text, str) or not user_text.strip():
+            return None
+
+        # Удаляем только последний ответ.
+        removed = self.chat_service.delete_message_and_following(
+            chat_id,
+            last_assistant_message["id"]
+        )
+
+        if removed is None:
+            return None
+
+        # Готовим контекст без последнего запроса:
+        # LLMEngine.generate() добавит его самостоятельно.
+        self.prepare_generation(
+            chat_id,
+            pending_user_text=user_text
+        )
+
+        return user_text

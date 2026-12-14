@@ -426,6 +426,106 @@ class ChatOperationTests(unittest.TestCase):
             pending_text
         )
 
+    def test_prepare_regeneration_removes_last_answer(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        self.conversation.select_chat(chat["id"])
+
+        result = self.conversation.prepare_regeneration(
+            chat["id"]
+        )
+
+        self.assertEqual(result, "Второй запрос")
+
+        # Последний ответ удалён, запрос пользователя сохранён.
+        self.assertEqual(
+            [message["id"] for message in chat["messages"]],
+            [
+                messages[0]["id"],
+                messages[1]["id"],
+                messages[2]["id"],
+            ]
+        )
+
+        # Контекст подготовлен без последнего запроса.
+        # Его добавит LLMEngine.generate().
+        self.assertEqual(
+            self.llm.history,
+            chat["messages"][:-1]
+        )
+
+        # Удаление сохранено в хранилище.
+        loaded = self.repository.load()
+
+        self.assertEqual(
+            len(loaded["chats"][0]["messages"]),
+            3
+        )
+
+
+    def test_prepare_regeneration_requires_last_assistant_message(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        self.chat_service.add_message(
+            chat["id"],
+            "user",
+            "Ещё один запрос"
+        )
+
+        self.conversation.select_chat(chat["id"])
+
+        original_messages = [
+            message.copy()
+            for message in chat["messages"]
+        ]
+
+        original_context = [
+            message.copy()
+            for message in self.llm.history
+        ]
+
+        result = self.conversation.prepare_regeneration(
+            chat["id"]
+        )
+
+        self.assertIsNone(result)
+
+        self.assertEqual(
+            chat["messages"],
+            original_messages
+        )
+
+        self.assertEqual(
+            self.llm.history,
+            original_context
+        )
+
+
+    def test_prepare_regeneration_rejects_inactive_chat(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        another_chat = self.chat_service.create_chat()
+
+        self.conversation.select_chat(another_chat["id"])
+
+        original_messages = [
+            message.copy()
+            for message in chat["messages"]
+        ]
+
+        with self.assertRaises(RuntimeError):
+            self.conversation.prepare_regeneration(
+                chat["id"]
+            )
+
+        self.assertEqual(
+            chat["messages"],
+            original_messages
+        )
+
 
 if __name__ == "__main__":
     unittest.main()
