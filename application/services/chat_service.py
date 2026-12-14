@@ -1,7 +1,9 @@
 import uuid
 
 from domain.models.chat_history import ChatHistoryData
-from domain.repositories.chat_repository import ChatRepository
+from domain.repositories.chat_history_repository import (
+    ChatHistoryRepository,
+)
 
 
 DEFAULT_CHAT_TITLE = "Новый чат"
@@ -9,7 +11,7 @@ DEFAULT_CHAT_TITLE = "Новый чат"
 
 class ChatService:
 
-    def __init__(self, repository: ChatRepository):
+    def __init__(self, repository: ChatHistoryRepository):
         self.repository = repository
         self.history: ChatHistoryData = repository.load()
 
