@@ -16,6 +16,7 @@ class LLMTitleGenerator:
 
     def __init__(self, provider: LLMBase):
         self.provider = provider
+        self.cancel_event = Event()
 
     def generate_title(self, user_text):
 
@@ -24,6 +25,8 @@ class LLMTitleGenerator:
 
         if not user_text.strip():
             return None
+
+        self.cancel_event.clear()
 
         messages = [
             {
@@ -38,24 +41,25 @@ class LLMTitleGenerator:
 
         parts = []
 
-        cancel_event = Event()
-
         for part in self.provider.generate(
             messages,
-            cancel_event,
+            self.cancel_event,
         ):
+            if self.cancel_event.is_set():
+                return None
+
             if part:
                 parts.append(part)
+
+        if self.cancel_event.is_set():
+            return None
 
         title = "".join(parts).strip()
 
         if not title:
             return None
 
-        # Берём только первую строку.
         title = title.splitlines()[0].strip()
-
-        # Убираем возможные кавычки и лишние пробелы.
         title = title.strip("\"'«»“”` ")
         title = " ".join(title.split())
 
@@ -65,3 +69,7 @@ class LLMTitleGenerator:
                 break
 
         return title or None
+
+    def cancel_generation(self):
+        self.cancel_event.set()
+        self.provider.cancel_generation()

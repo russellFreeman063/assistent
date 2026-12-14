@@ -11,10 +11,11 @@ logger = logging.getLogger("voice_assistant.worker_controller")
 
 class AssistantWorkerController(QObject):
 
-    def __init__(self, service, parent=None):
+    def __init__(self, service, conversation_service, parent=None):
         super().__init__(parent)
 
         self.service = service
+        self.conversation_service = conversation_service
         self.worker = None
         self.finished_callback = None
 
@@ -28,6 +29,8 @@ class AssistantWorkerController(QObject):
         answer_completed_callback,
         error_callback,
         finished_callback,
+        title_callback,
+        chat_id,
         audio=None,
         text=None,
     ):
@@ -40,6 +43,8 @@ class AssistantWorkerController(QObject):
 
         worker = AssistantWorker(
             service=self.service,
+            conversation_service=self.conversation_service,
+            chat_id=chat_id,
             mode=mode,
             audio=audio,
             text=text,
@@ -52,6 +57,7 @@ class AssistantWorkerController(QObject):
         worker.answer_completed.connect(answer_completed_callback)
         worker.error.connect(error_callback)
         worker.finished.connect(self._on_worker_finished)
+        worker.title_generated.connect(title_callback)
 
         self.worker = worker
         self.finished_callback = finished_callback
@@ -92,12 +98,25 @@ class AssistantWorkerController(QObject):
 
             worker.requestInterruption()
 
-            try:
-                if worker.mode != "load":
+            if worker.mode != "load":
+
+                try:
                     self.service.cancel_response()
 
-            finally:
-                worker.wait()
+                except Exception:
+                    logger.exception(
+                        "Ошибка отмены генерации ответа"
+                    )
+
+                try:
+                    self.conversation_service.cancel_title_generation()
+
+                except Exception:
+                    logger.exception(
+                        "Ошибка отмены генерации названия"
+                    )
+
+            worker.wait()
 
         self.worker = None
         self.finished_callback = None

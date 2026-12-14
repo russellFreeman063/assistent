@@ -638,9 +638,13 @@ class ChatOperationTests(unittest.TestCase):
         self.assertEqual(chat["title"], "Новый чат")
         self.assertEqual(chat["title_source"], "default")
 
+    def test_cancel_title_generation(self):
 
-if __name__ == "__main__":
-    unittest.main()
+        self.conversation.cancel_title_generation()
+
+        self.assertTrue(
+            self.title_generator.cancelled
+        )   
 
 
 class FakeTitleGenerator:
@@ -652,3 +656,19 @@ class FakeTitleGenerator:
     def generate_title(self, user_text):
         self.calls.append(user_text)
         return self.title
+
+    def __init__(self, title="Автоматическое название"):
+        self.title = title
+        self.calls = []
+        self.cancelled = False
+
+    def generate_title(self, user_text):
+        self.calls.append(user_text)
+        return self.title
+
+    def cancel_generation(self):
+        self.cancelled = True
+    
+
+if __name__ == "__main__":
+    unittest.main()

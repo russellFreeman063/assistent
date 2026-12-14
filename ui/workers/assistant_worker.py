@@ -14,10 +14,13 @@ class AssistantWorker(QThread):
     token = Signal(str)
     answer_completed = Signal(str)
     error = Signal(str)
+    title_generated = Signal(str, str)
 
     def __init__(
         self,
         service,
+        conversation_service,
+        chat_id,
         mode,
         audio=None,
         text=None,
@@ -25,6 +28,8 @@ class AssistantWorker(QThread):
         super().__init__()
 
         self.service = service
+        self.conversation_service = conversation_service
+        self.chat_id = chat_id
         self.mode = mode
         self.audio = audio
         self.text = text
@@ -69,6 +74,16 @@ class AssistantWorker(QThread):
                     self.status.emit("Речь не распознана.")
                     return
 
+                saved_message = self.conversation_service.add_user_message(
+                    self.chat_id,
+                    self.text
+                )
+
+                if saved_message is None:
+                    raise RuntimeError(
+                        "Не удалось сохранить распознанное сообщение."
+                    )
+
                 self.transcript.emit(self.text)
 
                 logger.info("Распознавание голосового запроса завершено")
@@ -78,6 +93,24 @@ class AssistantWorker(QThread):
                 return
 
             if not self.text:
+                return
+
+            # Создаём название до основной генерации ответа.
+            # Для уже названных чатов метод сразу вернёт None.
+            if self.isInterruptionRequested():
+                return
+
+            title = self.conversation_service.generate_title_if_needed(
+                self.chat_id
+            )
+
+            if title:
+                self.title_generated.emit(
+                    self.chat_id,
+                    title
+                )
+
+            if self.isInterruptionRequested():
                 return
 
             # Генерация ответа

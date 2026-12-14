@@ -249,3 +249,11 @@ class ConversationService:
             return None
 
         return chat["title"]
+
+    def cancel_title_generation(self):
+        """Отменяет текущую генерацию названия."""
+
+        if self.title_generator is None:
+            return
+
+        self.title_generator.cancel_generation()

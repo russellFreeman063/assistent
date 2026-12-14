@@ -46,6 +46,7 @@ class AssistantWindow(QMainWindow):
 
         self.worker_controller = AssistantWorkerController(
             service=self.assistant_service,
+            conversation_service=self.conversation_service,
             parent=self,
         )
         
@@ -249,6 +250,15 @@ class AssistantWindow(QMainWindow):
                 item.setText(chat["title"])
                 break
 
+    def on_title_generated(self, chat_id, title):
+
+        logger.info(
+            "Создано название диалога: %s",
+            title
+        )
+
+        self.update_chat_title(chat_id)
+
     def load_chat(self, chat_id):
 
         chat = self.conversation_service.select_chat(chat_id)
@@ -330,6 +340,8 @@ class AssistantWindow(QMainWindow):
             answer_completed_callback=self.on_answer_completed,
             error_callback=self.on_error,
             finished_callback=self.on_worker_finished,
+            title_callback=self.on_title_generated,
+            chat_id=self.current_chat_id,
         )
 
     # --------------------------------------------------
@@ -557,8 +569,6 @@ class AssistantWindow(QMainWindow):
 
         self.messages.append(f"Вы: {text}")
 
-        self.save_user_message(text)
-
     def on_assistant_started(self):
 
         self.messages.append("Ассистент:")
@@ -588,7 +598,7 @@ class AssistantWindow(QMainWindow):
 
         logger.info("Пользователь запросил остановку ответа")
 
-        if not self.busy:
+        if not self.busy or not self.skip_button.isEnabled():
             return
 
         self.assistant_service.cancel_response()
