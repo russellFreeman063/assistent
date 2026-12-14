@@ -10,6 +10,7 @@ from application.services.settings_service import SettingsService
 from infrastructure.storage.json_chat_repository import JsonChatRepository
 from core.llm import LLMEngine
 from core.llm.providers.ollama import OllamaProvider
+from core.llm.title_generator import LLMTitleGenerator
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
 from core.speech.recognizer import FasterWhisperRecognizer
@@ -54,6 +55,10 @@ def create_application_context() -> ApplicationContext:
         provider=OllamaProvider()
     )
 
+    title_generator = LLMTitleGenerator(
+        provider=OllamaProvider()
+    )
+
     tts = TTSEngine(
         synthesizer=SileroTTS()
     )
@@ -78,7 +83,8 @@ def create_application_context() -> ApplicationContext:
 
     conversation_service = ConversationService(
         chat_service=chat_service,
-        llm=llm
+        llm=llm,
+        title_generator=title_generator,
     )
 
     logger.info("Зависимости приложения созданы")

@@ -1,8 +1,15 @@
+import logging
+
+
+logger = logging.getLogger("voice_assistant.conversation")
+
+
 class ConversationService:
 
-    def __init__(self, chat_service, llm):
+    def __init__(self, chat_service, llm, title_generator=None):
         self.chat_service = chat_service
         self.llm = llm
+        self.title_generator = title_generator
 
     def _synchronize_context(self):
         """Восстанавливает контекст из текущего активного чата."""
@@ -189,3 +196,56 @@ class ConversationService:
         )
 
         return user_text
+
+    def generate_title_if_needed(self, chat_id):
+        """Создаёт название по первому запросу, если оно ещё не задано."""
+
+        if self.title_generator is None:
+            return None
+
+        chat = self.chat_service.get_chat(chat_id)
+
+        if chat is None:
+            return None
+
+        # Не перезаписываем ручное или уже созданное название.
+        if chat["title_source"] != "default":
+            return None
+
+        messages = chat["messages"]
+
+        if not messages:
+            return None
+
+        first_message = messages[0]
+
+        if first_message["role"] != "user":
+            return None
+
+        user_text = first_message["content"]
+
+        if not isinstance(user_text, str) or not user_text.strip():
+            return None
+
+        try:
+            title = self.title_generator.generate_title(user_text)
+
+        except Exception:
+            logger.exception(
+                "Не удалось создать название диалога"
+            )
+            return None
+
+        if not isinstance(title, str) or not title.strip():
+            return None
+
+        # ChatService повторно проверит title_source перед сохранением.
+        saved = self.chat_service.set_generated_title(
+            chat_id,
+            title
+        )
+
+        if not saved:
+            return None
+
+        return chat["title"]

@@ -35,10 +35,12 @@ class ChatOperationTests(unittest.TestCase):
         self.chat_service = ChatService(self.repository)
 
         self.llm = FakeLLM()
+        self.title_generator = FakeTitleGenerator()
 
         self.conversation = ConversationService(
             chat_service=self.chat_service,
-            llm=self.llm
+            llm=self.llm,
+            title_generator=self.title_generator,
         )
 
     def tearDown(self):
@@ -526,6 +528,127 @@ class ChatOperationTests(unittest.TestCase):
             original_messages
         )
 
+    def test_generate_title_from_first_user_message(self):
+
+        chat = self.chat_service.create_chat()
+
+        self.chat_service.add_message(
+            chat["id"],
+            "user",
+            "Расскажи о создании локального голосового помощника"
+        )
+
+        self.chat_service.add_message(
+            chat["id"],
+            "assistant",
+            "Для этого потребуются несколько независимых модулей."
+        )
+
+        result = self.conversation.generate_title_if_needed(
+            chat["id"]
+        )
+
+        self.assertEqual(result, "Автоматическое название")
+        self.assertEqual(chat["title_source"], "generated")
+
+        self.assertEqual(
+            self.title_generator.calls,
+            [
+                "Расскажи о создании локального голосового помощника"
+            ]
+        )
+
+
+    def test_generate_title_uses_first_request(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        result = self.conversation.generate_title_if_needed(
+            chat["id"]
+        )
+
+        self.assertEqual(result, "Автоматическое название")
+
+        self.assertEqual(
+            self.title_generator.calls,
+            ["Первый запрос"]
+        )
+
+
+    def test_generate_title_does_not_override_manual_title(self):
+
+        chat = self.chat_service.create_chat()
+
+        self.chat_service.add_message(
+            chat["id"],
+            "user",
+            "Первый запрос"
+        )
+
+        self.chat_service.rename_chat(
+            chat["id"],
+            "Моё название"
+        )
+
+        result = self.conversation.generate_title_if_needed(
+            chat["id"]
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(chat["title"], "Моё название")
+        self.assertEqual(chat["title_source"], "manual")
+        self.assertEqual(self.title_generator.calls, [])
+
+
+    def test_generate_title_only_once(self):
+
+        chat, messages = self.create_chat_with_messages()
+
+        first_result = self.conversation.generate_title_if_needed(
+            chat["id"]
+        )
+
+        second_result = self.conversation.generate_title_if_needed(
+            chat["id"]
+        )
+
+        self.assertEqual(first_result, "Автоматическое название")
+        self.assertIsNone(second_result)
+
+        self.assertEqual(len(self.title_generator.calls), 1)
+
+
+    def test_generate_title_ignores_empty_result(self):
+
+        chat = self.chat_service.create_chat()
+
+        self.chat_service.add_message(
+            chat["id"],
+            "user",
+            "Первый запрос"
+        )
+
+        self.title_generator.title = "   "
+
+        result = self.conversation.generate_title_if_needed(
+            chat["id"]
+        )
+
+        self.assertIsNone(result)
+        self.assertEqual(chat["title"], "Новый чат")
+        self.assertEqual(chat["title_source"], "default")
+
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FakeTitleGenerator:
+
+    def __init__(self, title="Автоматическое название"):
+        self.title = title
+        self.calls = []
+
+    def generate_title(self, user_text):
+        self.calls.append(user_text)
+        return self.title
