@@ -93,6 +93,7 @@ class ChatHistoryController:
                     on_menu=lambda position, chat_id=chat_id: (
                         self.on_chat_menu(chat_id, position)
                     ),
+                    parent=self.chat_list.viewport(),
                 )
 
                 self.chat_list.setItemWidget(item, row)

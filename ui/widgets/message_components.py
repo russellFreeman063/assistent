@@ -78,7 +78,7 @@ class MessageCard(QFrame):
         # Пузырь сообщения
         # --------------------------------------------------
 
-        self.bubble = QFrame()
+        self.bubble = QFrame(self)
         self.bubble.setObjectName(bubble_name)
 
         self.bubble.setAttribute(
@@ -99,7 +99,11 @@ class MessageCard(QFrame):
             "Вы" if self.role == "user" else "Ассистент"
         )
 
-        self.role_label = ClickableLabel(role_text)
+        self.role_label = ClickableLabel(
+            role_text,
+            self.bubble,
+        )
+        
         self.role_label.setObjectName("MessageRole")
 
         self.role_label.setVisible(
@@ -112,7 +116,11 @@ class MessageCard(QFrame):
 
         bubble_layout.addWidget(self.role_label)
 
-        self.content_label = ClickableLabel(self.content)
+        self.content_label = ClickableLabel(
+            self.content,
+            self.bubble,
+        )
+        
         self.content_label.setObjectName("MessageContent")
         self.content_label.setWordWrap(True)
 
@@ -140,7 +148,7 @@ class MessageCard(QFrame):
         # Панель действий под пузырём
         # --------------------------------------------------
 
-        self.actions_widget = QWidget()
+        self.actions_widget = QWidget(self)
         self.actions_widget.setObjectName("MessageActions")
 
         self.actions_widget.setFixedHeight(30)
@@ -156,7 +164,11 @@ class MessageCard(QFrame):
 
         if not streaming:
 
-            self.delete_button = QPushButton("Удалить")
+            self.delete_button = QPushButton(
+                "Удалить",
+                self.actions_widget,
+            )
+            
             self._configure_action_button(
                 self.delete_button,
                 68,
@@ -172,7 +184,11 @@ class MessageCard(QFrame):
 
             if is_last:
 
-                self.edit_button = QPushButton("Изменить")
+                self.edit_button = QPushButton(
+                    "Изменить",
+                    self.actions_widget,
+                )
+                
                 self._configure_action_button(
                     self.edit_button,
                     76,
@@ -189,7 +205,11 @@ class MessageCard(QFrame):
 
             if can_regenerate:
 
-                self.regenerate_button = QPushButton("Повторить")
+                self.regenerate_button = QPushButton(
+                    "Повторить",
+                    self.actions_widget,
+                )
+                
                 self._configure_action_button(
                     self.regenerate_button,
                     76,
@@ -326,7 +346,7 @@ class MessageListView(QWidget):
 
         self.content_layout.addStretch(1)
 
-    def _insert_card(self, card):
+    def _create_card_row(self):
 
         row = QWidget(self.content_widget)
         row.setObjectName("MessageRow")
@@ -334,6 +354,10 @@ class MessageListView(QWidget):
         row_layout = QHBoxLayout(row)
         row_layout.setContentsMargins(0, 0, 0, 0)
         row_layout.setSpacing(0)
+
+        return row, row_layout
+
+    def _insert_card(self, card, row, row_layout):
 
         if card.role == "user":
 
@@ -356,6 +380,7 @@ class MessageListView(QWidget):
             row_layout.addStretch(1)
 
         index = max(0, self.content_layout.count() - 1)
+
         self.content_layout.insertWidget(index, row)
 
         self.card_rows[id(card)] = row
@@ -432,6 +457,8 @@ class MessageListView(QWidget):
         can_regenerate=False,
     ):
 
+        row, row_layout = self._create_card_row()
+
         card = MessageCard(
             message,
             is_last=is_last,
@@ -439,9 +466,10 @@ class MessageListView(QWidget):
             on_delete=self._request_delete,
             on_edit=self._request_edit,
             on_regenerate=self._request_regenerate,
+            parent=row,
         )
 
-        self._insert_card(card)
+        self._insert_card(card, row, row_layout)
 
         self.cards[message["id"]] = card
 
@@ -516,12 +544,16 @@ class MessageListView(QWidget):
             "content": "",
         }
 
+        row, row_layout = self._create_card_row()
+
         card = MessageCard(
             message,
             streaming=True,
+            parent=row,
         )
 
-        self._insert_card(card)
+        self._insert_card(card, row, row_layout)
+
         self.streaming_card = card
 
         QTimer.singleShot(0, self._scroll_to_bottom)
