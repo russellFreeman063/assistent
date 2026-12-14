@@ -7,7 +7,6 @@ from PySide6.QtCore import QTimer, Qt, QSize
 from PySide6.QtGui import QTextCursor
 from PySide6.QtWidgets import (
     QApplication,
-    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -19,16 +18,13 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QLineEdit,
-    QInputDialog,
-    QMessageBox,
-    QMenu,
-    QDialog,
 )
 
 from ui.chat_components import ChatListRow
 from ui.controllers.settings_controller import SettingsController
 from ui.assistant_worker_controller import AssistantWorkerController
 from ui.hotkey_controller import HotkeyController
+from ui.dialogs.chat_dialogs import ChatDialogs
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -44,6 +40,7 @@ class AssistantWindow(QMainWindow):
         self.setMinimumSize(800, 500)
 
         self.chat_backup_service = context.chat_backup_service
+        self.chat_dialogs = ChatDialogs(self)
 
         self.search_mode = False
         self.chat_rows = {}
@@ -620,28 +617,15 @@ class AssistantWindow(QMainWindow):
 
     def show_chat_menu(self, chat_id, position):
 
-        menu = QMenu(self)
+        action = self.chat_dialogs.show_chat_menu(position)
 
-        app = QApplication.instance()
-        menu.setPalette(app.palette())
-        menu.setStyleSheet(app.styleSheet())
-
-        rename_action = menu.addAction("Редактировать название")
-        backup_action = menu.addAction("Сделать backup")
-
-        menu.addSeparator()
-
-        delete_action = menu.addAction("Удалить из истории")
-
-        selected_action = menu.exec(position)
-
-        if selected_action == rename_action:
+        if action == "rename":
             self.rename_chat(chat_id)
 
-        elif selected_action == backup_action:
+        elif action == "backup":
             self.export_chat(chat_id)
 
-        elif selected_action == delete_action:
+        elif action == "delete":
             self.delete_chat_from_history(chat_id)
 
 
@@ -660,28 +644,12 @@ class AssistantWindow(QMainWindow):
         if chat is None:
             return
 
-        dialog = QInputDialog(self)
-        dialog.setWindowTitle("Название чата")
-        dialog.setLabelText("Новое название:")
-        dialog.setInputMode(
-            QInputDialog.InputMode.TextInput
-        )
-        dialog.setTextValue(chat["title"])
-
-        app = QApplication.instance()
-
-        dialog.setPalette(app.palette())
-        dialog.setStyleSheet(app.styleSheet())
-
-        dialog.setAttribute(
-            Qt.WidgetAttribute.WA_StyledBackground,
-            True
+        title = self.chat_dialogs.request_chat_title(
+            chat["title"]
         )
 
-        if dialog.exec() != QDialog.DialogCode.Accepted:
+        if title is None:
             return
-
-        title = dialog.textValue()
 
         try:
             renamed = self.chat_service.rename_chat(
@@ -690,16 +658,15 @@ class AssistantWindow(QMainWindow):
             )
 
             if not renamed:
-                QMessageBox.warning(
-                    self,
+                self.chat_dialogs.show_warning(
                     "Ошибка",
                     "Не удалось изменить название чата.",
                 )
                 return
 
         except Exception as exc:
-            QMessageBox.warning(
-                self,
+
+            self.chat_dialogs.show_warning(
                 "Ошибка",
                 str(exc),
             )
@@ -722,18 +689,15 @@ class AssistantWindow(QMainWindow):
             )
 
         except Exception as exc:
-            QMessageBox.warning(
-                self,
-                "Ошибка",
+
+            self.chat_dialogs.show_warning(
+                "Ошибка экспорта",
                 str(exc),
             )
             return
 
-        file_path, _ = QFileDialog.getSaveFileName(
-            self,
-            "Создать резервную копию",
-            suggested_name,
-            "Резервные копии чата (*.chatbackup.json)",
+        file_path = self.chat_dialogs.choose_backup_export_path(
+            suggested_name
         )
 
         if not file_path:
@@ -749,8 +713,8 @@ class AssistantWindow(QMainWindow):
             )
 
         except Exception as exc:
-            QMessageBox.warning(
-                self,
+
+            self.chat_dialogs.show_warning(
                 "Ошибка экспорта",
                 str(exc),
             )
@@ -763,11 +727,8 @@ class AssistantWindow(QMainWindow):
 
     def restore_chat(self):
 
-        file_path, _ = QFileDialog.getOpenFileName(
-            self,
-            "Импортировать чат",
-            "",
-            "Резервные копии чата (*.chatbackup.json)",
+        file_path = (
+            self.chat_dialogs.choose_backup_import_path()
         )
 
         if not file_path:
@@ -779,16 +740,15 @@ class AssistantWindow(QMainWindow):
             )
 
         except Exception as exc:
-            QMessageBox.warning(
-                self,
+
+            self.chat_dialogs.show_warning(
                 "Ошибка импорта",
                 str(exc),
             )
             return
 
-        # Импортированный чат имеет новые ID.
-        # ChatBackupService уже создал его как отдельную запись.
-        # Теперь выбираем его для контекста LLM.
+        # Импорт создаёт новый чат с новыми ID.
+        # Выбираем его для контекста LLM.
         self.show_history()
 
         self.refresh_chat_list(imported_chat["id"])
@@ -798,8 +758,7 @@ class AssistantWindow(QMainWindow):
             "Чат импортирован как новый."
         )
 
-        QMessageBox.information(
-            self,
+        self.chat_dialogs.show_information(
             "Импорт завершён",
             "Чат добавлен в историю как новый диалог.",
         )
@@ -816,23 +775,18 @@ class AssistantWindow(QMainWindow):
         if chat is None:
             return
 
-        answer = QMessageBox.question(
-            self,
-            "Удаление чата",
-            f'Удалить чат «{chat["title"]}» из истории?',
-            QMessageBox.StandardButton.Yes
-            | QMessageBox.StandardButton.No,
-            QMessageBox.StandardButton.No,
+        confirmed = self.chat_dialogs.confirm_delete_chat(
+            chat["title"]
         )
 
-        if answer != QMessageBox.StandardButton.Yes:
+        if not confirmed:
             return
 
         deleted = self.conversation_service.delete_chat(chat_id)
 
         if not deleted:
-            QMessageBox.warning(
-                self,
+
+            self.chat_dialogs.show_warning(
                 "Ошибка",
                 "Не удалось удалить чат.",
             )
@@ -855,7 +809,7 @@ class AssistantWindow(QMainWindow):
 
         self.statusBar().showMessage(
             "Чат удалён из истории."
-        )    
+        )
 
     # --------------------------------------------------
     # Запуск рабочего потока
