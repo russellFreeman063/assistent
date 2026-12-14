@@ -54,7 +54,6 @@ class SettingsDialog(QDialog):
         # Внешний вид
 
         layout.addWidget(QLabel("Внешний вид"))
-
         layout.addWidget(QLabel("Тема"))
 
         self.theme_combo = QComboBox()
@@ -62,7 +61,6 @@ class SettingsDialog(QDialog):
         self.theme_combo.addItem("Светлая", "light")
 
         theme = settings.get("theme") or "dark"
-
         theme_index = self.theme_combo.findData(theme)
 
         if theme_index >= 0:
@@ -74,6 +72,7 @@ class SettingsDialog(QDialog):
 
         self.font_size_spin = QSpinBox()
         self.font_size_spin.setRange(11, 22)
+
         font_size = settings.get("font_size")
 
         self.font_size_spin.setValue(
@@ -81,7 +80,6 @@ class SettingsDialog(QDialog):
         )
 
         layout.addWidget(self.font_size_spin)
-
         layout.addSpacing(12)
 
         # Горячие клавиши
