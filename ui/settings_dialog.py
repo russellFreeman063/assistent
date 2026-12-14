@@ -1,14 +1,15 @@
-
 from PySide6.QtCore import Qt
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
+    QComboBox,
     QDialog,
     QHBoxLayout,
     QLabel,
     QPushButton,
     QVBoxLayout,
     QLineEdit,
+    QSpinBox,
 )
 
 
@@ -46,10 +47,44 @@ class SettingsDialog(QDialog):
         super().__init__(parent)
 
         self.setWindowTitle("Настройки")
-        self.setMinimumWidth(420)
-        self.setMinimumHeight(320)
+        self.setMinimumWidth(440)
 
         layout = QVBoxLayout(self)
+
+        # Внешний вид
+
+        layout.addWidget(QLabel("Внешний вид"))
+
+        layout.addWidget(QLabel("Тема"))
+
+        self.theme_combo = QComboBox()
+        self.theme_combo.addItem("Тёмная", "dark")
+        self.theme_combo.addItem("Светлая", "light")
+
+        theme = settings.get("theme") or "dark"
+
+        theme_index = self.theme_combo.findData(theme)
+
+        if theme_index >= 0:
+            self.theme_combo.setCurrentIndex(theme_index)
+
+        layout.addWidget(self.theme_combo)
+
+        layout.addWidget(QLabel("Размер шрифта"))
+
+        self.font_size_spin = QSpinBox()
+        self.font_size_spin.setRange(11, 22)
+        font_size = settings.get("font_size")
+
+        self.font_size_spin.setValue(
+            int(font_size) if font_size is not None else 14
+        )
+
+        layout.addWidget(self.font_size_spin)
+
+        layout.addSpacing(12)
+
+        # Горячие клавиши
 
         layout.addWidget(QLabel("Начать / завершить запись"))
 
@@ -67,7 +102,7 @@ class SettingsDialog(QDialog):
         )
         layout.addWidget(self.cancel_hotkey_input)
 
-        layout.addWidget(QLabel("Звуковые сигналы"))
+        # Звуки и диагностика
 
         self.sound_checkbox = QCheckBox(
             "Проигрывать сигналы начала и окончания записи"
@@ -106,4 +141,6 @@ class SettingsDialog(QDialog):
             self.cancel_hotkey_input.text(),
             self.sound_checkbox.isChecked(),
             self.diagnostics_checkbox.isChecked(),
+            self.theme_combo.currentData(),
+            self.font_size_spin.value(),
         )

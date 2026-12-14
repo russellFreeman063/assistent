@@ -6,7 +6,9 @@ DEFAULT_SETTINGS = {
     "hotkey": "Ctrl+Shift+Space",
     "cancel_hotkey": "Ctrl+Shift+X",
     "sounds_enabled": True,
-    "diagnostics_enabled": False
+    "diagnostics_enabled": False,
+    "theme": "dark",
+    "font_size": 14,
 }
 
 

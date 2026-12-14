@@ -1,9 +1,13 @@
 import logging
 
-from PySide6.QtCore import QTimer, Qt
-from PySide6.QtGui import QTextCursor
+
+from shiboken6 import isValid
+
+from PySide6.QtCore import QTimer, Qt, QSize
+from PySide6.QtGui import QTextCursor, QFont, QColor, QPalette
 from PySide6.QtWidgets import (
     QApplication,
+    QFileDialog,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -15,8 +19,14 @@ from PySide6.QtWidgets import (
     QVBoxLayout,
     QWidget,
     QLineEdit,
+    QInputDialog,
+    QMessageBox,
+    QMenu,
+    QDialog,
 )
 
+from ui.chat_components import ChatListRow
+from ui.theme import build_stylesheet
 from ui.settings_dialog import SettingsDialog
 from ui.assistant_worker_controller import AssistantWorkerController
 from ui.hotkey_controller import HotkeyController
@@ -33,6 +43,11 @@ class AssistantWindow(QMainWindow):
         self.setWindowTitle("Локальный голосовой помощник")
         self.resize(1100, 700)
         self.setMinimumSize(800, 500)
+
+        self.chat_backup_service = context.chat_backup_service
+
+        self.search_mode = False
+        self.chat_rows = {}
 
         # Прикладные сервисы
         self.assistant_service = context.assistant_service
@@ -89,44 +104,142 @@ class AssistantWindow(QMainWindow):
         self.check_interruption
         )
 
-        # Основной контейнер
+        # --------------------------------------------------
+        # Основной интерфейс
+        # --------------------------------------------------
+
         central = QWidget()
         self.setCentralWidget(central)
 
         main_layout = QHBoxLayout(central)
+        main_layout.setContentsMargins(0, 0, 0, 0)
+        main_layout.setSpacing(0)
 
-        # Левая панель
-        sidebar = QWidget()
-        sidebar_layout = QVBoxLayout(sidebar)
+        splitter = QSplitter(Qt.Orientation.Horizontal)
+        splitter.setHandleWidth(5)
+        splitter.setChildrenCollapsible(False)
 
-        sidebar_layout.addWidget(QLabel("История"))
+        # --------------------------------------------------
+        # Узкая панель навигации
+        # --------------------------------------------------
 
-        self.chat_list = QListWidget()
-        sidebar_layout.addWidget(self.chat_list)
+        self.nav_rail = QWidget()
+        self.nav_rail.setObjectName("NavigationRail")
+        self.nav_rail.setMinimumWidth(72)
+        self.nav_rail.setMaximumWidth(72)
 
-        self.new_chat_button = QPushButton("Новый диалог")
+        nav_layout = QVBoxLayout(self.nav_rail)
+        nav_layout.setContentsMargins(6, 10, 6, 10)
+        nav_layout.setSpacing(8)
+
+        self.history_nav_button = QPushButton("▤\nЧаты")
+        self.history_nav_button.setObjectName("NavigationButton")
+        self.history_nav_button.setCheckable(True)
+        self.history_nav_button.setChecked(True)
+
+        self.search_nav_button = QPushButton("⌕\nПоиск")
+        self.search_nav_button.setObjectName("NavigationButton")
+        self.search_nav_button.setCheckable(True)
+
+        self.settings_button = QPushButton("⚙\nНастройки")
+        self.settings_button.setObjectName("NavigationButton")
+
+        nav_layout.addWidget(self.history_nav_button)
+        nav_layout.addWidget(self.search_nav_button)
+        nav_layout.addStretch()
+        nav_layout.addWidget(self.settings_button)
+
+        # --------------------------------------------------
+        # Панель истории чатов
+        # --------------------------------------------------
+
+        self.history_panel = QWidget()
+        self.history_panel.setObjectName("HistoryPanel")
+        self.history_panel.setMinimumWidth(180)
+
+        sidebar_layout = QVBoxLayout(self.history_panel)
+        sidebar_layout.setContentsMargins(12, 12, 12, 12)
+        sidebar_layout.setSpacing(9)
+
+        sidebar_title = QLabel("История чатов")
+        sidebar_title.setObjectName("SidebarTitle")
+        sidebar_layout.addWidget(sidebar_title)
+
+        self.new_chat_button = QPushButton("＋ Новый чат")
+        self.new_chat_button.setObjectName("NewChatButton")
         sidebar_layout.addWidget(self.new_chat_button)
 
-        self.settings_button = QPushButton("Настройки")
-        sidebar_layout.addWidget(self.settings_button)
+        self.search_input = QLineEdit()
+        self.search_input.setObjectName("SearchInput")
+        self.search_input.setPlaceholderText(
+            "Поиск по чатам и сообщениям..."
+        )
+        self.search_input.hide()
 
-        sidebar.setMinimumWidth(200)
-        sidebar.setMaximumWidth(280)
+        sidebar_layout.addWidget(self.search_input)
 
-        # Правая панель
+        self.chat_list = QListWidget()
+        self.chat_list.setSpacing(3)
+
+        sidebar_layout.addWidget(self.chat_list, 1)
+
+        self.restore_button = QPushButton("Restore")
+        self.restore_button.setObjectName("RestoreButton")
+        self.restore_button.setToolTip(
+            "Импортировать резервную копию как новый чат"
+        )
+
+        sidebar_layout.addWidget(self.restore_button)
+
+        # --------------------------------------------------
+        # Основная область чата
+        # --------------------------------------------------
+
         chat_panel = QWidget()
+        chat_panel.setObjectName("ChatPanel")
+
         chat_layout = QVBoxLayout(chat_panel)
+        chat_layout.setContentsMargins(0, 0, 0, 0)
+        chat_layout.setSpacing(0)
+
+        # Заголовок текущего чата
+
+        chat_header = QWidget()
+        chat_header.setObjectName("ChatHeader")
+
+        header_layout = QHBoxLayout(chat_header)
+        header_layout.setContentsMargins(10, 4, 10, 4)
+
+        header_layout.addStretch()
+
+        self.chat_title_button = QPushButton("Новый чат")
+        self.chat_title_button.setObjectName("ChatTitleButton")
+        self.chat_title_button.setFlat(True)
+        self.chat_title_button.setToolTip(
+            "Нажмите, чтобы изменить название чата"
+        )
+
+        header_layout.addWidget(self.chat_title_button)
+
+        header_layout.addStretch()
+
+        chat_layout.addWidget(chat_header)
+
+        # Окно сообщений
 
         self.messages = QTextEdit()
+        self.messages.setObjectName("MessagesView")
         self.messages.setReadOnly(True)
         self.messages.setPlaceholderText(
             "Здесь будет история переписки..."
         )
 
-        chat_layout.addWidget(self.messages)
+        chat_layout.addWidget(self.messages, 1)
 
         # Поле ввода
+
         input_layout = QHBoxLayout()
+        input_layout.setContentsMargins(10, 8, 10, 8)
 
         self.input_field = QLineEdit()
         self.input_field.setPlaceholderText(
@@ -141,7 +254,9 @@ class AssistantWindow(QMainWindow):
         chat_layout.addLayout(input_layout)
 
         # Голосовое управление
+
         voice_layout = QHBoxLayout()
+        voice_layout.setContentsMargins(10, 0, 10, 10)
 
         self.record_button = QPushButton("🎙 Начать запись")
         self.cancel_button = QPushButton("Отменить запись")
@@ -153,17 +268,26 @@ class AssistantWindow(QMainWindow):
 
         chat_layout.addLayout(voice_layout)
 
-        # Разделение панелей
-        splitter = QSplitter(Qt.Orientation.Horizontal)
+        # --------------------------------------------------
+        # Общий разделитель
+        # --------------------------------------------------
 
-        splitter.addWidget(sidebar)
+        splitter.addWidget(self.nav_rail)
+        splitter.addWidget(self.history_panel)
         splitter.addWidget(chat_panel)
 
-        splitter.setStretchFactor(1, 1)
+        splitter.setStretchFactor(0, 0)
+        splitter.setStretchFactor(1, 0)
+        splitter.setStretchFactor(2, 1)
+
+        splitter.setSizes([72, 260, 768])
 
         main_layout.addWidget(splitter)
 
+        # --------------------------------------------------
         # Подключение кнопок
+        # --------------------------------------------------
+
         self.send_button.clicked.connect(self.send_text)
         self.input_field.returnPressed.connect(self.send_text)
 
@@ -177,8 +301,23 @@ class AssistantWindow(QMainWindow):
             self.on_chat_selected
         )
 
+        self.history_nav_button.clicked.connect(self.show_history)
+        self.search_nav_button.clicked.connect(self.toggle_search)
+
+        self.search_input.textChanged.connect(
+            self.perform_search
+        )
+
+        self.restore_button.clicked.connect(self.restore_chat)
+
         self.settings_button.clicked.connect(self.open_settings)
 
+        self.chat_title_button.clicked.connect(
+            self.rename_current_chat
+        )
+
+        self.apply_theme()
+        
         # Начальное состояние
         self.cancel_button.setEnabled(False)
         self.skip_button.setEnabled(False)
@@ -192,8 +331,8 @@ class AssistantWindow(QMainWindow):
         self.start_worker("load")
 
     # --------------------------------------------------
-    # Инициализация истории
-    # --------------------------------------------------
+# История чатов
+# --------------------------------------------------
 
     def initialize_history(self):
 
@@ -213,27 +352,79 @@ class AssistantWindow(QMainWindow):
         self.refresh_chat_list(active_chat["id"])
         self.load_chat(active_chat["id"])
 
+
     def refresh_chat_list(self, selected_id=None):
 
+        if selected_id is None:
+            selected_id = self.current_chat_id
+
         self.chat_list.blockSignals(True)
+
+        # Сначала освобождаем ссылки на старые виджеты.
+        self.chat_rows.clear()
+
+        # Затем удаляем старые элементы списка.
         self.chat_list.clear()
 
         selected_item = None
 
-        for chat in self.chat_service.get_chats():
+        # В интерфейсе новые чаты находятся сверху.
+        chats = reversed(self.chat_service.get_chats())
 
-            item = QListWidgetItem(chat["title"])
-            item.setData(Qt.ItemDataRole.UserRole, chat["id"])
+        for chat in chats:
+
+            chat_id = chat["id"]
+
+            item = QListWidgetItem()
+            item.setData(Qt.ItemDataRole.UserRole, chat_id)
+            item.setSizeHint(QSize(200, 42))
 
             self.chat_list.addItem(item)
 
-            if chat["id"] == selected_id:
+            row = ChatListRow(
+                title=chat["title"],
+                on_select=lambda checked=False, item=item: (
+                self.chat_list.setCurrentItem(item)
+            ),
+                on_menu=lambda position, chat_id=chat_id: (
+                    self.show_chat_menu(chat_id, position)
+                ),
+            )
+
+            self.chat_list.setItemWidget(item, row)
+            self.chat_rows[chat_id] = row
+
+            if chat_id == selected_id:
                 selected_item = item
 
         if selected_item is not None:
             self.chat_list.setCurrentItem(selected_item)
 
         self.chat_list.blockSignals(False)
+
+        self.update_chat_row_selection()
+
+
+    def update_chat_row_selection(self):
+
+        for chat_id, row in self.chat_rows.items():
+
+            # Проверяем, существует ли ещё C++-объект Qt.
+            if not isValid(row):
+                continue
+
+            row.set_selected(
+                chat_id == self.current_chat_id
+            )
+
+
+    def refresh_sidebar(self):
+
+        if self.search_mode and self.search_input.text().strip():
+            self.perform_search()
+        else:
+            self.refresh_chat_list(self.current_chat_id)
+
 
     def update_chat_title(self, chat_id):
 
@@ -242,13 +433,16 @@ class AssistantWindow(QMainWindow):
         if chat is None:
             return
 
-        for index in range(self.chat_list.count()):
+        row = self.chat_rows.get(chat_id)
 
-            item = self.chat_list.item(index)
+        if row is not None:
+            row.set_title(chat["title"])
 
-            if item.data(Qt.ItemDataRole.UserRole) == chat_id:
-                item.setText(chat["title"])
-                break
+        if chat_id == self.current_chat_id:
+            self.chat_title_button.setText(chat["title"])
+
+        self.refresh_sidebar()
+
 
     def on_title_generated(self, chat_id, title):
 
@@ -259,6 +453,7 @@ class AssistantWindow(QMainWindow):
 
         self.update_chat_title(chat_id)
 
+
     def load_chat(self, chat_id):
 
         chat = self.conversation_service.select_chat(chat_id)
@@ -267,6 +462,9 @@ class AssistantWindow(QMainWindow):
             return
 
         self.current_chat_id = chat_id
+
+        self.chat_title_button.setText(chat["title"])
+        self.chat_title_button.setEnabled(True)
 
         self.messages.clear()
 
@@ -285,6 +483,9 @@ class AssistantWindow(QMainWindow):
         cursor.movePosition(QTextCursor.MoveOperation.End)
         self.messages.setTextCursor(cursor)
 
+        self.update_chat_row_selection()
+
+
     def on_chat_selected(self, current, previous):
 
         if current is None:
@@ -297,6 +498,355 @@ class AssistantWindow(QMainWindow):
 
         if chat_id:
             self.load_chat(chat_id)
+
+    # --------------------------------------------------
+    # Поиск
+    # --------------------------------------------------
+
+    def show_history(self):
+
+        self.search_mode = False
+
+        self.search_input.clear()
+        self.search_input.hide()
+
+        self.history_nav_button.setChecked(True)
+        self.search_nav_button.setChecked(False)
+
+        self.refresh_chat_list(self.current_chat_id)
+
+
+    def toggle_search(self):
+
+        if self.search_mode:
+            self.show_history()
+            return
+
+        self.search_mode = True
+
+        self.search_input.show()
+        self.search_input.clear()
+        self.search_input.setFocus()
+
+        self.history_nav_button.setChecked(False)
+        self.search_nav_button.setChecked(True)
+
+        self.refresh_chat_list(self.current_chat_id)
+
+
+    def perform_search(self):
+
+        if not self.search_mode:
+            return
+
+        query = self.search_input.text().strip()
+
+        if not query:
+            self.refresh_chat_list(self.current_chat_id)
+            return
+
+        response = self.chat_service.search_chats(
+            query,
+            search_titles=True,
+            search_messages=True,
+            limit=50,
+            offset=0,
+        )
+
+        self.chat_list.blockSignals(True)
+
+        # В режиме поиска используются обычные элементы списка,
+        # а не ChatListRow. Старые ссылки нужно удалить.
+        self.chat_rows.clear()
+        self.chat_list.clear()
+
+        selected_item = None
+
+        # Новые чаты отображаем первыми.
+        for result in reversed(response["results"]):
+
+            chat = result["chat"]
+
+            for match in result["matches"]:
+
+                if match["field"] == "title":
+                    match_label = "Название"
+
+                elif match["role"] == "user":
+                    match_label = "Вы"
+
+                else:
+                    match_label = "Ассистент"
+
+                item = QListWidgetItem(
+                    f'{chat["title"]}\n'
+                    f'{match_label}: {match["snippet"]}'
+                )
+
+                item.setSizeHint(QSize(220, 58))
+                item.setData(
+                    Qt.ItemDataRole.UserRole,
+                    chat["id"]
+                )
+
+                item.setData(
+                    Qt.ItemDataRole.UserRole + 1,
+                    match["message_id"]
+                )
+
+                self.chat_list.addItem(item)
+
+                if chat["id"] == self.current_chat_id:
+                    if selected_item is None:
+                        selected_item = item
+
+        if selected_item is not None:
+            self.chat_list.setCurrentItem(selected_item)
+
+        self.chat_list.blockSignals(False)
+
+    # --------------------------------------------------
+    # Меню чата
+    # --------------------------------------------------
+
+    def show_chat_menu(self, chat_id, position):
+
+        menu = QMenu(self)
+
+        app = QApplication.instance()
+        menu.setPalette(app.palette())
+        menu.setStyleSheet(app.styleSheet())
+
+        rename_action = menu.addAction("Редактировать название")
+        backup_action = menu.addAction("Сделать backup")
+
+        menu.addSeparator()
+
+        delete_action = menu.addAction("Удалить из истории")
+
+        selected_action = menu.exec(position)
+
+        if selected_action == rename_action:
+            self.rename_chat(chat_id)
+
+        elif selected_action == backup_action:
+            self.export_chat(chat_id)
+
+        elif selected_action == delete_action:
+            self.delete_chat_from_history(chat_id)
+
+
+    def rename_current_chat(self):
+
+        if self.current_chat_id is None:
+            return
+
+        self.rename_chat(self.current_chat_id)
+
+
+    def rename_chat(self, chat_id):
+
+        chat = self.chat_service.get_chat(chat_id)
+
+        if chat is None:
+            return
+
+        dialog = QInputDialog(self)
+        dialog.setWindowTitle("Название чата")
+        dialog.setLabelText("Новое название:")
+        dialog.setInputMode(
+            QInputDialog.InputMode.TextInput
+        )
+        dialog.setTextValue(chat["title"])
+
+        app = QApplication.instance()
+
+        dialog.setPalette(app.palette())
+        dialog.setStyleSheet(app.styleSheet())
+
+        dialog.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True
+        )
+
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return
+
+        title = dialog.textValue()
+
+        try:
+            renamed = self.chat_service.rename_chat(
+                chat_id,
+                title,
+            )
+
+            if not renamed:
+                QMessageBox.warning(
+                    self,
+                    "Ошибка",
+                    "Не удалось изменить название чата.",
+                )
+                return
+
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Ошибка",
+                str(exc),
+            )
+            return
+
+        self.update_chat_title(chat_id)
+
+
+    # --------------------------------------------------
+    # Backup и Restore
+    # --------------------------------------------------
+
+    def export_chat(self, chat_id):
+
+        try:
+            suggested_name = (
+                self.chat_backup_service.get_suggested_filename(
+                    chat_id
+                )
+            )
+
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Ошибка",
+                str(exc),
+            )
+            return
+
+        file_path, _ = QFileDialog.getSaveFileName(
+            self,
+            "Создать резервную копию",
+            suggested_name,
+            "Резервные копии чата (*.chatbackup.json)",
+        )
+
+        if not file_path:
+            return
+
+        if not file_path.lower().endswith(".chatbackup.json"):
+            file_path += ".chatbackup.json"
+
+        try:
+            self.chat_backup_service.export_chat(
+                chat_id,
+                file_path,
+            )
+
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Ошибка экспорта",
+                str(exc),
+            )
+            return
+
+        self.statusBar().showMessage(
+            "Резервная копия сохранена."
+        )
+
+
+    def restore_chat(self):
+
+        file_path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Импортировать чат",
+            "",
+            "Резервные копии чата (*.chatbackup.json)",
+        )
+
+        if not file_path:
+            return
+
+        try:
+            imported_chat = self.chat_backup_service.import_chat(
+                file_path
+            )
+
+        except Exception as exc:
+            QMessageBox.warning(
+                self,
+                "Ошибка импорта",
+                str(exc),
+            )
+            return
+
+        # Импортированный чат имеет новые ID.
+        # ChatBackupService уже создал его как отдельную запись.
+        # Теперь выбираем его для контекста LLM.
+        self.show_history()
+
+        self.refresh_chat_list(imported_chat["id"])
+        self.load_chat(imported_chat["id"])
+
+        self.statusBar().showMessage(
+            "Чат импортирован как новый."
+        )
+
+        QMessageBox.information(
+            self,
+            "Импорт завершён",
+            "Чат добавлен в историю как новый диалог.",
+        )
+
+
+    # --------------------------------------------------
+    # Удаление чата
+    # --------------------------------------------------
+
+    def delete_chat_from_history(self, chat_id):
+
+        chat = self.chat_service.get_chat(chat_id)
+
+        if chat is None:
+            return
+
+        answer = QMessageBox.question(
+            self,
+            "Удаление чата",
+            f'Удалить чат «{chat["title"]}» из истории?',
+            QMessageBox.StandardButton.Yes
+            | QMessageBox.StandardButton.No,
+            QMessageBox.StandardButton.No,
+        )
+
+        if answer != QMessageBox.StandardButton.Yes:
+            return
+
+        deleted = self.conversation_service.delete_chat(chat_id)
+
+        if not deleted:
+            QMessageBox.warning(
+                self,
+                "Ошибка",
+                "Не удалось удалить чат.",
+            )
+            return
+
+        remaining_chats = self.chat_service.get_chats()
+        active_chat = self.chat_service.get_active_chat()
+
+        if active_chat is None and remaining_chats:
+            active_chat = remaining_chats[-1]
+
+        if active_chat is None:
+            active_chat = self.conversation_service.create_chat()
+
+        if self.search_mode:
+            self.show_history()
+
+        self.refresh_chat_list(active_chat["id"])
+        self.load_chat(active_chat["id"])
+
+        self.statusBar().showMessage(
+            "Чат удалён из истории."
+        )    
 
     # --------------------------------------------------
     # Запуск рабочего потока
@@ -657,6 +1207,12 @@ class AssistantWindow(QMainWindow):
 
         self.chat_list.setEnabled(ready)
         self.new_chat_button.setEnabled(ready)
+        self.restore_button.setEnabled(ready)
+        self.search_input.setEnabled(ready)
+
+        self.chat_title_button.setEnabled(
+            ready and self.current_chat_id is not None
+        )
 
         self.record_button.setEnabled(not self.busy)
         self.cancel_button.setEnabled(self.recording)
@@ -671,12 +1227,28 @@ class AssistantWindow(QMainWindow):
 
     def open_settings(self):
 
-        dialog = SettingsDialog(self.settings_service, self)
+        logger.info("Открытие окна настроек")
 
-        if dialog.exec():
+        dialog = SettingsDialog(
+            self.settings_service,
+            self,
+        )
+
+        app = QApplication.instance()
+
+        dialog.setPalette(app.palette())
+        dialog.setStyleSheet(app.styleSheet())
+        dialog.setAttribute(
+            Qt.WidgetAttribute.WA_StyledBackground,
+            True
+        )
+
+        result = dialog.exec()
+
+        if result == QDialog.DialogCode.Accepted:
             self.save_settings(
                 *dialog.get_values(),
-                dialog
+                dialog,
             )
 
     def save_settings(
@@ -685,13 +1257,15 @@ class AssistantWindow(QMainWindow):
         cancel_hotkey,
         sounds_enabled,
         diagnostics_enabled,
+        theme,
+        font_size,
         dialog,
     ):
 
         old_hotkey = self.settings_service.get("hotkey")
         old_cancel_hotkey = self.settings_service.get("cancel_hotkey")
 
-        # Сначала применяем новые горячие клавиши
+        # Сначала применяем новые горячие клавиши.
         try:
             self.hotkey_controller.update_hotkeys(
                 primary_hotkey=hotkey,
@@ -710,13 +1284,15 @@ class AssistantWindow(QMainWindow):
 
             return
 
-        # Затем сохраняем настройки
+        # Сохраняем все настройки.
         try:
             self.settings_service.update_settings({
                 "hotkey": hotkey,
                 "cancel_hotkey": cancel_hotkey,
                 "sounds_enabled": sounds_enabled,
                 "diagnostics_enabled": diagnostics_enabled,
+                "theme": theme,
+                "font_size": font_size,
             })
 
         except Exception as exc:
@@ -725,7 +1301,7 @@ class AssistantWindow(QMainWindow):
                 "Не удалось сохранить настройки"
             )
 
-            # Возвращаем прежние горячие клавиши
+            # Возвращаем прежние горячие клавиши.
             try:
                 self.hotkey_controller.update_hotkeys(
                     primary_hotkey=old_hotkey,
@@ -743,13 +1319,133 @@ class AssistantWindow(QMainWindow):
 
             return
 
+        self.apply_theme(theme, font_size)
+
         logger.info("Настройки успешно сохранены")
 
         dialog.accept()
 
         self.statusBar().showMessage(
-        "   Настройки сохранены."
+            "Настройки сохранены."
         )
+
+
+    def apply_theme(self, theme=None, font_size=None):
+
+        app = QApplication.instance()
+
+        if theme is None:
+            theme = self.settings_service.get("theme")
+
+        if font_size is None:
+            font_size = self.settings_service.get("font_size")
+
+        if theme not in ("dark", "light"):
+            theme = "dark"
+
+        try:
+            font_size = int(font_size)
+        except (TypeError, ValueError):
+            font_size = 14
+
+        font_size = max(11, min(font_size, 22))
+
+        if theme == "dark":
+            colors = {
+                "window": "#1e1f22",
+                "panel": "#313338",
+                "input": "#383a40",
+                "button": "#404249",
+                "text": "#f2f3f5",
+                "muted": "#b5bac1",
+                "accent": "#5865f2",
+            }
+        else:
+            colors = {
+                "window": "#f5f6f8",
+                "panel": "#ffffff",
+                "input": "#ffffff",
+                "button": "#e3e5e8",
+                "text": "#25272c",
+                "muted": "#626a73",
+                "accent": "#5865f2",
+            }
+
+        # Общая палитра Qt для всех окон и диалогов.
+        palette = QPalette()
+
+        palette.setColor(
+            QPalette.ColorRole.Window,
+            QColor(colors["window"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.WindowText,
+            QColor(colors["text"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.Base,
+            QColor(colors["input"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.AlternateBase,
+            QColor(colors["panel"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.Text,
+            QColor(colors["text"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.Button,
+            QColor(colors["button"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.ButtonText,
+            QColor(colors["text"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.Highlight,
+            QColor(colors["accent"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.HighlightedText,
+            QColor("#ffffff")
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.ToolTipBase,
+            QColor(colors["panel"])
+        )
+
+        palette.setColor(
+            QPalette.ColorRole.ToolTipText,
+            QColor(colors["text"])
+        )
+
+        app.setStyle("Fusion")
+        app.setPalette(palette)
+
+        # Дополнительно применяем QSS.
+        stylesheet = build_stylesheet(
+            theme=theme,
+            font_size=font_size,
+        )
+
+        app.setStyleSheet(stylesheet)
+
+        # Общий размер шрифта.
+        font = QFont("Segoe UI")
+        font.setPointSize(font_size)
+
+        app.setFont(font)
+        self.messages.setFont(font)
 
     # --------------------------------------------------
     # Новый диалог
@@ -760,13 +1456,12 @@ class AssistantWindow(QMainWindow):
         if self.busy or self.recording:
             return
 
+        self.show_history()
+
         chat = self.conversation_service.create_chat()
 
         self.refresh_chat_list(chat["id"])
-
         self.load_chat(chat["id"])
-
-        self.messages.clear()
 
         self.statusBar().showMessage(
             "Начат новый диалог."
