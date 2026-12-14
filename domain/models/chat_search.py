@@ -9,6 +9,8 @@ class ChatSearchMatchData(TypedDict):
     message_id: str | None
     role: MessageRole | None
     snippet: str
+    match_start: int
+    match_end: int
 
 
 class ChatSearchResultData(TypedDict):

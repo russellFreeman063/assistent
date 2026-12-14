@@ -436,6 +436,8 @@ class JsonChatRepository:
                                 start,
                                 end,
                             ),
+                            "match_start": start,
+                            "match_end": end,
                         })
 
                 if search_messages:
@@ -461,6 +463,8 @@ class JsonChatRepository:
                                 start,
                                 end,
                             ),
+                            "match_start": start,
+                            "match_end": end,
                         })
 
                 if matches:

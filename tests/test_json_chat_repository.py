@@ -242,6 +242,22 @@ class JsonChatRepositoryTests(unittest.TestCase):
 
         title_result = self.repository.search_chats("STRASSE")
 
+        title_match = title_result["results"][0]["matches"][0]
+        title_text = "Разработка Straße"
+
+        expected_start = title_text.index("Straße")
+        expected_end = expected_start + len("Straße")
+
+        self.assertEqual(
+            title_match["match_start"],
+            expected_start
+        )
+
+        self.assertEqual(
+            title_match["match_end"],
+            expected_end
+        )
+
         self.assertEqual(title_result["total_count"], 1)
 
         self.assertEqual(
@@ -254,6 +270,18 @@ class JsonChatRepositoryTests(unittest.TestCase):
         self.assertEqual(message_result["total_count"], 1)
 
         match = message_result["results"][0]["matches"][0]
+
+        message_text = "Ollama запускает модель"
+
+        self.assertEqual(
+            match["match_start"],
+            message_text.index("Ollama")
+        )
+
+        self.assertEqual(
+            match["match_end"],
+            message_text.index("Ollama") + len("Ollama")
+        )
 
         self.assertEqual(match["message_id"], "message-2")
         self.assertEqual(match["role"], "assistant")

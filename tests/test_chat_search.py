@@ -53,6 +53,31 @@ class ChatServiceSearchTests(unittest.TestCase):
 
         matches = chat_result["matches"]
 
+        title_text = "Настройка Qwen"
+        user_text = "Как запустить qwen?"
+        assistant_text = "Qwen работает через Ollama."
+
+        self.assertEqual(
+            matches[0]["match_start"],
+            title_text.index("Qwen")
+        )
+        self.assertEqual(
+            matches[0]["match_end"],
+            title_text.index("Qwen") + len("Qwen")
+        )
+
+        self.assertEqual(
+            matches[1]["match_start"],
+            user_text.index("qwen")
+        )
+        self.assertEqual(
+            matches[1]["match_end"],
+            user_text.index("qwen") + len("qwen")
+        )
+
+        self.assertEqual(matches[2]["match_start"], 0)
+        self.assertEqual(matches[2]["match_end"], len("Qwen"))
+
         self.assertEqual(matches[0]["field"], "title")
 
         self.assertEqual(matches[1]["field"], "message")
