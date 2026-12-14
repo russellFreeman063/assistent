@@ -4,7 +4,21 @@ class ConversationService:
         self.chat_service = chat_service
         self.llm = llm
 
+    def _synchronize_context(self):
+        """Восстанавливает контекст из текущего активного чата."""
+
+        chat = self.chat_service.get_active_chat()
+
+        if chat is None:
+            self.llm.clear_history()
+            return None
+
+        self.llm.set_history(chat["messages"])
+
+        return chat
+
     def select_chat(self, chat_id):
+
         chat = self.chat_service.get_chat(chat_id)
 
         if chat is None:
@@ -18,6 +32,7 @@ class ConversationService:
         return chat
 
     def create_chat(self):
+
         chat = self.chat_service.create_chat()
 
         self.llm.clear_history()
@@ -37,3 +52,35 @@ class ConversationService:
             "assistant",
             text
         )
+
+    def delete_message_and_following(self, chat_id, message_id):
+        """Удаляет выбранное сообщение и синхронизирует активный контекст."""
+
+        removed_messages = (
+            self.chat_service.delete_message_and_following(
+                chat_id,
+                message_id
+            )
+        )
+
+        if removed_messages is None:
+            return None
+
+        active_chat = self.chat_service.get_active_chat()
+
+        if active_chat is not None and active_chat["id"] == chat_id:
+            self.llm.set_history(active_chat["messages"])
+
+        return removed_messages
+
+    def delete_chat(self, chat_id):
+        """Удаляет чат и синхронизирует контекст с новым активным."""
+
+        deleted = self.chat_service.delete_chat(chat_id)
+
+        if not deleted:
+            return False
+
+        self._synchronize_context()
+
+        return True
