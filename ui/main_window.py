@@ -342,7 +342,7 @@ class AssistantWindow(QMainWindow):
 
         if not chats:
             chat = self.conversation_service.create_chat()
-            self.refresh_chat_list(chat["id"])
+            self.history_controller.refresh_chat_list(chat["id"])
             self.load_chat(chat["id"])
             return
 
@@ -565,7 +565,7 @@ class AssistantWindow(QMainWindow):
         # Выбираем его для контекста LLM.
         self.history_controller.show_history()
 
-        self.refresh_chat_list(imported_chat["id"])
+        self.history_controller.refresh_chat_list(imported_chat["id"])
         self.load_chat(imported_chat["id"])
 
         self.statusBar().showMessage(
@@ -1012,7 +1012,7 @@ class AssistantWindow(QMainWindow):
 
         chat = self.conversation_service.create_chat()
 
-        self.refresh_chat_list(chat["id"])
+        self.history_controller.refresh_chat_list(chat["id"])
         self.load_chat(chat["id"])
 
         self.statusBar().showMessage(
