@@ -11,6 +11,7 @@ from application.services.chat_service import ChatService
 from application.services.conversation_service import ConversationService
 from application.services.settings_service import SettingsService
 from application.services.chat_backup_service import ChatBackupService
+from application.services.managed_llm_provider import ManagedLLMProvider
 
 from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
@@ -71,11 +72,25 @@ def create_application_context() -> ApplicationContext:
         enabled=asr_config["enabled"],
     )
 
+    # LLM регистрируется без создания провайдера.
+    # Локальная модель будет загружена при первом запросе.
+    engine_manager.register(
+        name="llm",
+        factory=lambda: LLMProviderFactory.create(llm_config),
+        loader=lambda provider: provider.load_model(),
+        unloader=lambda provider: provider.unload_model(),
+        enabled=llm_config["enabled"],
+        auto_unload=llm_config["provider"] == "llama_cpp",
+    )
+
     # SpeechEngine создаётся без конкретных моделей.
     speech = SpeechEngine()
 
-    # LLM
-    llm_provider = LLMProviderFactory.create(llm_config)
+    # Единая управляемая прослойка для всех LLM-сервисов.
+    llm_provider = ManagedLLMProvider(
+        engine_manager=engine_manager,
+        engine_name="llm",
+    )
 
     llm = LLMEngine(
         provider=llm_provider
