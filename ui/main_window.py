@@ -22,6 +22,7 @@ from ui.controllers.settings_controller import SettingsController
 from ui.controllers.application_controller import ApplicationController
 from ui.controllers.hotkey_controller import HotkeyController
 from ui.controllers.voice_controller import VoiceController
+from ui.controllers.generation_controller import GenerationController
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.widgets.message_components import MessageListView
 from ui.controllers.message_controller import MessageController
@@ -63,26 +64,6 @@ class AssistantWindow(QMainWindow):
 
         self.application_controller.status.connect(
             self.statusBar().showMessage
-        )
-
-        self.application_controller.transcript.connect(
-            self.on_transcript
-        )
-
-        self.application_controller.assistant_started.connect(
-            self.on_assistant_started
-        )
-
-        self.application_controller.token.connect(
-            self.on_token
-        )
-
-        self.application_controller.answer_completed.connect(
-            self.on_answer_completed
-        )
-
-        self.application_controller.error.connect(
-            self.on_error
         )
 
         self.application_controller.title_generated.connect(
@@ -342,6 +323,42 @@ class AssistantWindow(QMainWindow):
             on_chat_menu=self.show_chat_menu,
         )
 
+        self.generation_controller = GenerationController(
+            application_controller=self.application_controller,
+            assistant_service=self.assistant_service,
+            conversation_service=self.conversation_service,
+            chat_service=self.chat_service,
+            message_view=self.messages,
+            input_field=self.input_field,
+            skip_button=self.skip_button,
+            current_chat_id_provider=lambda: self.current_chat_id,
+            busy_provider=lambda: self.busy,
+            recording_provider=lambda: self.recording,
+            thinking_provider=lambda: self.thinking_checkbox.isChecked(),
+            status_callback=self.statusBar().showMessage,
+            on_chat_updated=self.update_chat_title,
+        )
+
+        self.application_controller.transcript.connect(
+            self.generation_controller.on_transcript
+        )
+
+        self.application_controller.assistant_started.connect(
+            self.generation_controller.on_assistant_started
+        )
+
+        self.application_controller.token.connect(
+            self.generation_controller.on_token
+        )
+
+        self.application_controller.answer_completed.connect(
+            self.generation_controller.on_answer_completed
+        )
+
+        self.application_controller.error.connect(
+            self.generation_controller.on_error
+        )
+
         self.message_controller = MessageController(
             chat_service=self.chat_service,
             conversation_service=self.conversation_service,
@@ -350,7 +367,7 @@ class AssistantWindow(QMainWindow):
             current_chat_id_provider=lambda: self.current_chat_id,
             is_busy_provider=lambda: self.busy or self.recording,
             on_chat_updated=self.update_chat_title,
-            on_regenerate=self.regenerate_answer,
+            on_regenerate=self.generation_controller.regenerate_answer,
             status_bar=self.statusBar(),
         )
 
@@ -358,8 +375,13 @@ class AssistantWindow(QMainWindow):
         # Подключение кнопок
         # --------------------------------------------------
 
-        self.send_button.clicked.connect(self.send_text)
-        self.input_field.returnPressed.connect(self.send_text)
+        self.send_button.clicked.connect(
+            self.generation_controller.send_text
+        )
+
+        self.input_field.returnPressed.connect(
+            self.generation_controller.send_text
+        )
 
         self.record_button.clicked.connect(
             self.voice_controller.toggle_recording
@@ -369,7 +391,9 @@ class AssistantWindow(QMainWindow):
             self.voice_controller.cancel_recording
         )
 
-        self.skip_button.clicked.connect(self.skip_response)
+        self.skip_button.clicked.connect(
+            self.generation_controller.skip_response
+        )
 
         self.new_chat_button.clicked.connect(self.new_chat)
 
@@ -684,95 +708,8 @@ class AssistantWindow(QMainWindow):
     # Запуск рабочего потока
     # --------------------------------------------------
 
-    def start_worker(self, mode, audio=None, text=None):
-
-        return self.application_controller.start_worker(
-            mode=mode,
-            chat_id=self.current_chat_id,
-            audio=audio,
-            text=text,
-            thinking=(
-                self.thinking_checkbox.isChecked()
-                if mode in ("text", "voice")
-                else None
-            ),
-        )
-
     def on_busy_changed(self, busy):
         self.update_controls()
-
-
-    # --------------------------------------------------
-    # Сохранение сообщений
-    # --------------------------------------------------
-
-    def save_user_message(self, text):
-
-        if self.current_chat_id is None:
-            return None
-
-        message = self.conversation_service.add_user_message(
-            self.current_chat_id,
-            text,
-        )
-
-        if message is None:
-            self.statusBar().showMessage(
-                "Не удалось сохранить сообщение."
-            )
-            return None
-
-        self.messages.add_message(message)
-
-        self.update_chat_title(self.current_chat_id)
-
-        return message
-
-    def on_answer_completed(self, answer):
-
-        if self.current_chat_id is None:
-            return
-
-        message = self.conversation_service.add_assistant_message(
-            self.current_chat_id,
-            answer,
-        )
-
-        if message is None:
-            logger.error(
-                "Не удалось сохранить ответ ассистента."
-            )
-            return
-
-        chat = self.chat_service.get_chat(
-            self.current_chat_id
-        )
-
-        if chat is not None:
-            self.messages.set_messages(chat["messages"])
-
-    # --------------------------------------------------
-    # Отправка текста
-    # --------------------------------------------------
-
-    def send_text(self):
-
-        if self.busy or self.recording:
-            return
-
-        text = self.input_field.text().strip()
-
-        if not text:
-            return
-
-        self.input_field.clear()
-
-        self.save_user_message(text)
-
-        self.start_worker(
-            mode="text",
-            text=text
-        )
 
     # --------------------------------------------------
     # Запись с микрофона
@@ -792,78 +729,11 @@ class AssistantWindow(QMainWindow):
             self.cancel_recording()
 
         elif self.busy:
-            self.skip_response()
+            self.generation_controller.skip_response()
+
     @property
     def recording(self):
         return self.voice_controller.recording
-
-    # --------------------------------------------------
-    # Обработка ответа
-    # --------------------------------------------------
-
-    def on_transcript(self, text):
-
-        if self.current_chat_id is None:
-            return
-
-        chat = self.chat_service.get_chat(
-            self.current_chat_id
-        )
-
-        if chat is not None:
-            self.messages.set_messages(chat["messages"])
-
-    def on_assistant_started(self):
-
-        self.messages.begin_streaming_message()
-
-        self.skip_button.setEnabled(True)
-
-    def on_token(self, token):
-
-        self.messages.append_streaming_text(token)
-
-    def regenerate_answer(self, user_text):
-
-        if self.busy or self.recording:
-            return
-
-        self.start_worker(
-            mode="text",
-            text=user_text,
-        )
-
-    def skip_response(self):
-
-        logger.info("Пользователь запросил остановку ответа")
-
-        if not self.busy or not self.skip_button.isEnabled():
-            return
-
-        self.assistant_service.cancel_response()
-
-        self.skip_button.setEnabled(False)
-
-        self.statusBar().showMessage(
-            "Останавливаю ответ..."
-        )
-
-    # --------------------------------------------------
-    # Ошибки и завершение
-    # --------------------------------------------------
-
-    def on_error(self, message):
-
-        logger.error(
-            "Рабочий поток сообщил об ошибке: %s",
-            message,
-        )
-
-        self.messages.cancel_streaming_message()
-
-        self.statusBar().showMessage(
-            f"Ошибка: {message}"
-        )
 
     def on_worker_finished(self):
 
