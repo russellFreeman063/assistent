@@ -12,6 +12,9 @@ from application.services.conversation_service import ConversationService
 from application.services.settings_service import SettingsService
 from application.services.chat_backup_service import ChatBackupService
 from application.services.managed_llm_provider import ManagedLLMProvider
+from application.services.engine_configuration_service import (
+    EngineConfigurationService,
+)
 
 from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
@@ -36,6 +39,7 @@ class ApplicationContext:
     settings_service: SettingsService
     engine_config_store: JsonEngineConfigStore
     engine_manager: EngineManager
+    engine_configuration_service: EngineConfigurationService
 
 
 def create_application_context() -> ApplicationContext:
@@ -51,6 +55,10 @@ def create_application_context() -> ApplicationContext:
     settings_service.initialize()
 
     engine_config_store = JsonEngineConfigStore()
+
+    engine_configuration_service = EngineConfigurationService(
+        config_store=engine_config_store
+    )
 
     llm_config = engine_config_store.get_engine("llm")
     asr_config = engine_config_store.get_engine("asr")
@@ -139,4 +147,5 @@ def create_application_context() -> ApplicationContext:
         chat_backup_service=chat_backup_service,
         engine_config_store=engine_config_store,
         engine_manager=engine_manager,
+        engine_configuration_service=engine_configuration_service,
     )
