@@ -46,7 +46,16 @@ class RecordingService:
                 "Сначала необходимо подготовить ASR."
             )
 
-        self.speech.start_recording()
+        try:
+            self.speech.start_recording()
+
+        except Exception:
+            logger.exception(
+                "Не удалось открыть микрофон. Освобождаю ASR."
+            )
+
+            self._release_asr()
+            raise
 
     def stop_recording(self):
         """Останавливает запись и возвращает аудио."""
