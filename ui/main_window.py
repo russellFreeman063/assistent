@@ -23,6 +23,7 @@ from ui.controllers.application_controller import ApplicationController
 from ui.controllers.hotkey_controller import HotkeyController
 from ui.controllers.voice_controller import VoiceController
 from ui.controllers.generation_controller import GenerationController
+from ui.controllers.conversation_controller import ConversationController
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.widgets.message_components import MessageListView
 from ui.controllers.message_controller import MessageController
@@ -64,10 +65,6 @@ class AssistantWindow(QMainWindow):
 
         self.application_controller.status.connect(
             self.statusBar().showMessage
-        )
-
-        self.application_controller.title_generated.connect(
-            self.on_title_generated
         )
 
         self.application_controller.worker_finished.connect(
@@ -319,8 +316,34 @@ class AssistantWindow(QMainWindow):
             search_nav_button=self.search_nav_button,
             search_input=self.search_input,
             current_chat_id_provider=lambda: self.current_chat_id,
-            on_chat_selected=self.on_chat_selected,
+            on_chat_selected=lambda current, previous: (
+                self.conversation_controller.on_chat_selected(
+                    current,
+                    previous
+                )
+            ),
             on_chat_menu=self.show_chat_menu,
+        )
+
+        self.conversation_controller = ConversationController(
+            chat_service=self.chat_service,
+            conversation_service=self.conversation_service,
+            history_controller=self.history_controller,
+            message_view=self.messages,
+            chat_title_button=self.chat_title_button,
+            current_chat_id_provider=lambda: self.current_chat_id,
+            set_current_chat_id=lambda chat_id: setattr(
+                self,
+                "current_chat_id",
+                chat_id,
+            ),
+            busy_provider=lambda: self.busy,
+            recording_provider=lambda: self.recording,
+            status_callback=self.statusBar().showMessage,
+        )
+
+        self.application_controller.title_generated.connect(
+            self.conversation_controller.on_title_generated
         )
 
         self.generation_controller = GenerationController(
@@ -336,7 +359,7 @@ class AssistantWindow(QMainWindow):
             recording_provider=lambda: self.recording,
             thinking_provider=lambda: self.thinking_checkbox.isChecked(),
             status_callback=self.statusBar().showMessage,
-            on_chat_updated=self.update_chat_title,
+            on_chat_updated=self.conversation_controller.update_chat_title,
         )
 
         self.application_controller.transcript.connect(
@@ -366,7 +389,7 @@ class AssistantWindow(QMainWindow):
             dialogs=MessageDialogs(self),
             current_chat_id_provider=lambda: self.current_chat_id,
             is_busy_provider=lambda: self.busy or self.recording,
-            on_chat_updated=self.update_chat_title,
+            on_chat_updated=self.conversation_controller.update_chat_title,
             on_regenerate=self.generation_controller.regenerate_answer,
             status_bar=self.statusBar(),
         )
@@ -395,7 +418,9 @@ class AssistantWindow(QMainWindow):
             self.generation_controller.skip_response
         )
 
-        self.new_chat_button.clicked.connect(self.new_chat)
+        self.new_chat_button.clicked.connect(
+            self.conversation_controller.new_chat
+        )
 
         self.restore_button.clicked.connect(self.restore_chat)
 
@@ -416,91 +441,11 @@ class AssistantWindow(QMainWindow):
         self.statusBar().showMessage("Запуск приложения...")
 
         # Восстанавливаем историю
-        self.initialize_history()
+        self.conversation_controller.initialize_history()
 
     @property
     def busy(self):
         return self.application_controller.busy
-
-    # --------------------------------------------------
-    # История чатов
-    # --------------------------------------------------
-
-    def initialize_history(self):
-
-        self.statusBar().showMessage("Готов к работе.")
-
-        chats = self.chat_service.get_chats()
-
-        if not chats:
-            chat = self.conversation_service.create_chat()
-            self.history_controller.refresh_chat_list(chat["id"])
-            self.load_chat(chat["id"])
-            return
-
-        active_chat = self.chat_service.get_active_chat()
-
-        if active_chat is None:
-            active_chat = chats[-1]
-
-        self.history_controller.refresh_chat_list(
-            active_chat["id"]
-        )
-
-        self.load_chat(active_chat["id"])
-
-    def update_chat_title(self, chat_id):
-
-        chat = self.chat_service.get_chat(chat_id)
-
-        if chat is None:
-                return
-
-        if chat_id == self.current_chat_id:
-            self.chat_title_button.setText(chat["title"])
-
-        self.history_controller.update_chat_title(
-            chat_id,
-            chat["title"],
-        )
-
-    def on_title_generated(self, chat_id, title):
-
-        logger.info(
-            "Создано название диалога: %s",
-            title
-        )
-
-        self.update_chat_title(chat_id)
-
-    def load_chat(self, chat_id):
-
-        chat = self.conversation_service.select_chat(chat_id)
-
-        if chat is None:
-            return
-
-        self.current_chat_id = chat_id
-
-        self.chat_title_button.setText(chat["title"])
-        self.chat_title_button.setEnabled(True)
-
-        self.messages.set_messages(chat["messages"])
-
-        self.history_controller.update_selection()
-
-    def on_chat_selected(self, current, previous):
-
-        if current is None:
-            return
-
-        if self.busy or self.recording:
-            return
-
-        chat_id = current.data(Qt.ItemDataRole.UserRole)
-
-        if chat_id:
-            self.load_chat(chat_id)
 
     # --------------------------------------------------
     # Меню чата
@@ -563,7 +508,7 @@ class AssistantWindow(QMainWindow):
             )
             return
 
-        self.update_chat_title(chat_id)
+        self.conversation_controller.update_chat_title(chat_id)
 
 
     # --------------------------------------------------
@@ -643,7 +588,7 @@ class AssistantWindow(QMainWindow):
         self.history_controller.show_history()
 
         self.history_controller.refresh_chat_list(imported_chat["id"])
-        self.load_chat(imported_chat["id"])
+        self.conversation_controller.load_chat(imported_chat["id"])
 
         self.statusBar().showMessage(
             "Чат импортирован как новый."
@@ -698,7 +643,8 @@ class AssistantWindow(QMainWindow):
         self.history_controller.refresh_chat_list(
             active_chat["id"]
         )
-        self.load_chat(active_chat["id"])
+
+        self.conversation_controller.load_chat(active_chat["id"])
 
         self.statusBar().showMessage(
             "Чат удалён из истории."
@@ -773,25 +719,6 @@ class AssistantWindow(QMainWindow):
 
         self.messages.set_actions_enabled(ready)
 
-    # --------------------------------------------------
-    # Новый диалог
-    # --------------------------------------------------
-
-    def new_chat(self):
-
-        if self.busy or self.recording:
-            return
-
-        self.history_controller.show_history()
-
-        chat = self.conversation_service.create_chat()
-
-        self.history_controller.refresh_chat_list(chat["id"])
-        self.load_chat(chat["id"])
-
-        self.statusBar().showMessage(
-            "Начат новый диалог."
-        )
 
     # --------------------------------------------------
     # Закрытие приложения
