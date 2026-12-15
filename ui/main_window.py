@@ -24,6 +24,7 @@ from ui.controllers.hotkey_controller import HotkeyController
 from ui.controllers.voice_controller import VoiceController
 from ui.controllers.generation_controller import GenerationController
 from ui.controllers.conversation_controller import ConversationController
+from ui.controllers.chat_management_controller import ChatManagementController
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.widgets.message_components import MessageListView
 from ui.controllers.message_controller import MessageController
@@ -322,7 +323,12 @@ class AssistantWindow(QMainWindow):
                     previous
                 )
             ),
-            on_chat_menu=self.show_chat_menu,
+            on_chat_menu=lambda chat_id, position: (
+                self.chat_management_controller.show_chat_menu(
+                chat_id,
+                position,
+                )
+            ),
         )
 
         self.conversation_controller = ConversationController(
@@ -344,6 +350,17 @@ class AssistantWindow(QMainWindow):
 
         self.application_controller.title_generated.connect(
             self.conversation_controller.on_title_generated
+        )
+
+        self.chat_management_controller = ChatManagementController(
+            chat_service=self.chat_service,
+            conversation_service=self.conversation_service,
+            chat_backup_service=self.chat_backup_service,
+            dialogs=self.chat_dialogs,
+            history_controller=self.history_controller,
+            conversation_controller=self.conversation_controller,
+            current_chat_id_provider=lambda: self.current_chat_id,
+            status_callback=self.statusBar().showMessage,
         )
 
         self.generation_controller = GenerationController(
@@ -422,14 +439,16 @@ class AssistantWindow(QMainWindow):
             self.conversation_controller.new_chat
         )
 
-        self.restore_button.clicked.connect(self.restore_chat)
+        self.restore_button.clicked.connect(
+            self.chat_management_controller.restore_chat
+        )
 
         self.settings_button.clicked.connect(
             self.settings_controller.open_dialog
         )
 
         self.chat_title_button.clicked.connect(
-            self.rename_current_chat
+            self.chat_management_controller.rename_current_chat
         )
 
         self.settings_controller.apply_theme()
@@ -446,209 +465,6 @@ class AssistantWindow(QMainWindow):
     @property
     def busy(self):
         return self.application_controller.busy
-
-    # --------------------------------------------------
-    # Меню чата
-    # --------------------------------------------------
-
-    def show_chat_menu(self, chat_id, position):
-
-        action = self.chat_dialogs.show_chat_menu(position)
-
-        if action == "rename":
-            self.rename_chat(chat_id)
-
-        elif action == "backup":
-            self.export_chat(chat_id)
-
-        elif action == "delete":
-            self.delete_chat_from_history(chat_id)
-
-
-    def rename_current_chat(self):
-
-        if self.current_chat_id is None:
-            return
-
-        self.rename_chat(self.current_chat_id)
-
-
-    def rename_chat(self, chat_id):
-
-        chat = self.chat_service.get_chat(chat_id)
-
-        if chat is None:
-            return
-
-        title = self.chat_dialogs.request_chat_title(
-            chat["title"]
-        )
-
-        if title is None:
-            return
-
-        try:
-            renamed = self.chat_service.rename_chat(
-                chat_id,
-                title,
-            )
-
-            if not renamed:
-                self.chat_dialogs.show_warning(
-                    "Ошибка",
-                    "Не удалось изменить название чата.",
-                )
-                return
-
-        except Exception as exc:
-
-            self.chat_dialogs.show_warning(
-                "Ошибка",
-                str(exc),
-            )
-            return
-
-        self.conversation_controller.update_chat_title(chat_id)
-
-
-    # --------------------------------------------------
-    # Backup и Restore
-    # --------------------------------------------------
-
-    def export_chat(self, chat_id):
-
-        try:
-            suggested_name = (
-                self.chat_backup_service.get_suggested_filename(
-                    chat_id
-                )
-            )
-
-        except Exception as exc:
-
-            self.chat_dialogs.show_warning(
-                "Ошибка экспорта",
-                str(exc),
-            )
-            return
-
-        file_path = self.chat_dialogs.choose_backup_export_path(
-            suggested_name
-        )
-
-        if not file_path:
-            return
-
-        if not file_path.lower().endswith(".chatbackup.json"):
-            file_path += ".chatbackup.json"
-
-        try:
-            self.chat_backup_service.export_chat(
-                chat_id,
-                file_path,
-            )
-
-        except Exception as exc:
-
-            self.chat_dialogs.show_warning(
-                "Ошибка экспорта",
-                str(exc),
-            )
-            return
-
-        self.statusBar().showMessage(
-            "Резервная копия сохранена."
-        )
-
-
-    def restore_chat(self):
-
-        file_path = (
-            self.chat_dialogs.choose_backup_import_path()
-        )
-
-        if not file_path:
-            return
-
-        try:
-            imported_chat = self.chat_backup_service.import_chat(
-                file_path
-            )
-
-        except Exception as exc:
-
-            self.chat_dialogs.show_warning(
-                "Ошибка импорта",
-                str(exc),
-            )
-            return
-
-        # Импорт создаёт новый чат с новыми ID.
-        # Выбираем его для контекста LLM.
-        self.history_controller.show_history()
-
-        self.history_controller.refresh_chat_list(imported_chat["id"])
-        self.conversation_controller.load_chat(imported_chat["id"])
-
-        self.statusBar().showMessage(
-            "Чат импортирован как новый."
-        )
-
-        self.chat_dialogs.show_information(
-            "Импорт завершён",
-            "Чат добавлен в историю как новый диалог.",
-        )
-
-
-    # --------------------------------------------------
-    # Удаление чата
-    # --------------------------------------------------
-
-    def delete_chat_from_history(self, chat_id):
-
-        chat = self.chat_service.get_chat(chat_id)
-
-        if chat is None:
-            return
-
-        confirmed = self.chat_dialogs.confirm_delete_chat(
-            chat["title"]
-        )
-
-        if not confirmed:
-            return
-
-        deleted = self.conversation_service.delete_chat(chat_id)
-
-        if not deleted:
-
-            self.chat_dialogs.show_warning(
-                "Ошибка",
-                "Не удалось удалить чат.",
-            )
-            return
-
-        remaining_chats = self.chat_service.get_chats()
-        active_chat = self.chat_service.get_active_chat()
-
-        if active_chat is None and remaining_chats:
-            active_chat = remaining_chats[-1]
-
-        if active_chat is None:
-            active_chat = self.conversation_service.create_chat()
-
-        if self.history_controller.search_mode:
-            self.history_controller.show_history()
-
-        self.history_controller.refresh_chat_list(
-            active_chat["id"]
-        )
-
-        self.conversation_controller.load_chat(active_chat["id"])
-
-        self.statusBar().showMessage(
-            "Чат удалён из истории."
-        )
 
     # --------------------------------------------------
     # Запуск рабочего потока
