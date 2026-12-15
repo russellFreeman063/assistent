@@ -44,6 +44,7 @@ class AssistantWindow(QMainWindow):
         # Прикладные сервисы
         self.assistant_service = context.assistant_service
         self.recording_service = context.recording_service
+        self.engine_manager = context.engine_manager
         self.chat_service = context.chat_service
         self.conversation_service = context.conversation_service
 
@@ -91,12 +92,6 @@ class AssistantWindow(QMainWindow):
         self.silence_timer.setInterval(100)
         self.silence_timer.timeout.connect(
             self.check_recording_silence
-        )
-
-        self.interruption_timer = QTimer(self)
-        self.interruption_timer.setInterval(100)
-        self.interruption_timer.timeout.connect(
-        self.check_interruption
         )
 
         # --------------------------------------------------
@@ -341,14 +336,14 @@ class AssistantWindow(QMainWindow):
         # Восстанавливаем историю
         self.initialize_history()
 
-        # Загружаем модели в отдельном потоке
-        self.start_worker("load")
 
     # --------------------------------------------------
 # История чатов
 # --------------------------------------------------
 
     def initialize_history(self):
+
+        self.statusBar().showMessage("Готов к работе.")
 
         chats = self.chat_service.get_chats()
 
@@ -768,32 +763,6 @@ class AssistantWindow(QMainWindow):
 
             self.finish_recording()
 
-    def check_interruption(self):
-
-        if not self.busy:
-            self.interruption_timer.stop()
-            return
-
-        if not self.recording_service.has_interruption():
-            return
-
-        self.interruption_timer.stop()
-
-        self.assistant_service.cancel_response()
-
-        # Микрофонный поток оставляем открытым.
-        self.recording = True
-
-        self.record_button.setText("🎙 Запись...")
-
-        self.update_controls()
-
-        self.silence_timer.start()
-
-        self.statusBar().showMessage(
-            "Голос обнаружен. Слушаю..."
-        )
-
     def toggle_recording(self):
 
         if self.busy:
@@ -920,8 +889,6 @@ class AssistantWindow(QMainWindow):
 
         self.skip_button.setEnabled(True)
 
-        self.interruption_timer.start()
-
     def on_token(self, token):
 
         self.messages.append_streaming_text(token)
@@ -973,8 +940,6 @@ class AssistantWindow(QMainWindow):
         logger.info("Рабочий поток завершён")
 
         self.busy = False
-
-        self.interruption_timer.stop()
 
         self.messages.cancel_streaming_message()
 
@@ -1089,7 +1054,6 @@ class AssistantWindow(QMainWindow):
 
         # Останавливаем таймеры
         self.silence_timer.stop()
-        self.interruption_timer.stop()
 
         # Отменяем активную запись
         if self.recording:
@@ -1110,6 +1074,24 @@ class AssistantWindow(QMainWindow):
         except Exception:
             logger.exception(
                 "Ошибка завершения рабочего потока"
+            )
+
+        # Освобождаем ресурсы записи.
+        try:
+            self.recording_service.shutdown()
+
+        except Exception:
+            logger.exception(
+                "Ошибка освобождения ресурсов записи"
+            )
+
+        # Останавливаем EngineManager и выгружаем модели.
+        try:
+            self.engine_manager.shutdown()
+
+        except Exception:
+            logger.exception(
+                "Ошибка остановки EngineManager"
             )
 
         logger.info("Приложение закрывается")

@@ -106,7 +106,7 @@ class AssistantWorkerController(QObject):
 
             worker.requestInterruption()
 
-            if worker.mode not in ("load", "prepare_recording"):
+            if worker.mode != "prepare_recording":
 
                 try:
                     self.service.cancel_response()

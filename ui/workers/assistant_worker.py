@@ -60,18 +60,6 @@ class AssistantWorker(QThread):
                 self.recording_prepared.emit()
                 return
 
-            # Загрузка моделей
-            if self.mode == "load":
-
-                logger.info("Начата загрузка моделей")
-
-                self.service.load_models(
-                    status_callback=self.status.emit
-                )
-
-                logger.info("Все модели успешно загружены")
-                return
-
             # Распознавание речи
             if self.mode == "voice":
 
