@@ -21,13 +21,26 @@ DEFAULT_ENGINE_CONFIG: EnginesConfig = {
 
     "llm": {
         "enabled": True,
-        "provider": "ollama",
         "providers": {
             "ollama": {
                 "url": "http://127.0.0.1:11434/api/chat",
                 "model": "qwen32k:latest",
                 "think": False,
                 "timeout": 180,
+            },
+
+            "llama_cpp": {
+                "model_path": "",
+                "n_ctx": 4096,
+                "n_batch": 512,
+                "n_threads": 0,
+                "n_gpu_layers": 0,
+                "use_mmap": True,
+                "chat_format": None,
+                "temperature": 0.7,
+                "top_p": 0.9,
+                "repeat_penalty": 1.1,
+                "max_tokens": 2048,
             },
         },
     },

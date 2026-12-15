@@ -45,6 +45,11 @@ class LLMProviderFactory:
 
             return OllamaProvider(**provider_config)
 
+        if provider_name == "llama_cpp":
+                    from core.llm.providers.llama_cpp import LlamaCppProvider
+        
+                    return LlamaCppProvider(**provider_config)
+
         raise ValueError(
             f"Неизвестный LLM-провайдер: {provider_name}"
         )
