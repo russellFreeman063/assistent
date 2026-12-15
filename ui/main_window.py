@@ -19,8 +19,10 @@ from PySide6.QtWidgets import (
 
 from ui.controllers.chat_history_controller import ChatHistoryController
 from ui.controllers.settings_controller import SettingsController
-from ui.assistant_worker_controller import AssistantWorkerController
-from ui.hotkey_controller import HotkeyController
+from ui.controllers.assistant_worker_controller import (
+    AssistantWorkerController,
+)
+from ui.controllers.hotkey_controller import HotkeyController
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.widgets.message_components import MessageListView
 from ui.controllers.message_controller import MessageController

@@ -2,7 +2,7 @@
 import logging
 
 from core.hotkeys import GlobalHotkey
-from ui.hotkey_filter import HotkeyEventFilter
+from ui.controllers.hotkey_filter import HotkeyEventFilter
 
 
 logger = logging.getLogger("voice_assistant.ui.hotkeys")
