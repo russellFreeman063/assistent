@@ -54,6 +54,7 @@ class AssistantWindow(QMainWindow):
         self.worker_controller = AssistantWorkerController(
             service=self.assistant_service,
             conversation_service=self.conversation_service,
+            recording_service=self.recording_service,
             parent=self,
         )
         
@@ -80,6 +81,8 @@ class AssistantWindow(QMainWindow):
         )
 
         self.recording = False
+        self.pending_recording_start = False
+        self.recording_prepared = False
         self.busy = False
 
         self.pending_voice_audio = None
@@ -664,8 +667,12 @@ class AssistantWindow(QMainWindow):
             error_callback=self.on_error,
             finished_callback=self.on_worker_finished,
             title_callback=self.on_title_generated,
+            recording_prepared_callback=self.on_recording_prepared,
             chat_id=self.current_chat_id,
         )
+
+    def on_recording_prepared(self):
+        self.recording_prepared = True
 
     # --------------------------------------------------
     # Сохранение сообщений
@@ -794,32 +801,18 @@ class AssistantWindow(QMainWindow):
 
         if not self.recording:
 
-            try:
+            self.pending_recording_start = True
+            self.recording_prepared = False
 
-                self.recording_service.start_recording()
+            self.statusBar().showMessage(
+                "Подготавливаю микрофон..."
+            )
 
-                logger.info("Пользователь начал запись")
-
-                self.recording = True
-                self.silence_timer.start()
-
-                self.record_button.setText("Остановить запись")
-                self.update_controls()
-
-                self.statusBar().showMessage(
-                    "Слушаю... Говорите."
-                )
-
-            except Exception as exc:
-
-                logger.exception("Не удалось начать запись")
-
-                self.statusBar().showMessage(
-                    f"Ошибка записи: {exc}"
-                )
+            self.start_worker(
+                mode="prepare_recording"
+            )
 
         else:
-
             self.finish_recording()
 
     def finish_recording(self):
@@ -984,6 +977,46 @@ class AssistantWindow(QMainWindow):
         self.interruption_timer.stop()
 
         self.messages.cancel_streaming_message()
+
+        # Запускаем микрофон только после успешной подготовки движков.
+        if self.pending_recording_start:
+
+            self.pending_recording_start = False
+
+            if self.recording_prepared:
+
+                self.recording_prepared = False
+
+                try:
+                    self.recording_service.start_recording()
+
+                    logger.info("Пользователь начал запись")
+
+                    self.recording = True
+                    self.silence_timer.start()
+
+                    self.record_button.setText("Остановить запись")
+                    self.update_controls()
+
+                    self.statusBar().showMessage(
+                        "Слушаю... Говорите."
+                    )
+
+                except Exception as exc:
+
+                    logger.exception("Не удалось начать запись")
+
+                    self.update_controls()
+
+                    self.statusBar().showMessage(
+                        f"Ошибка записи: {exc}"
+                    )
+
+            else:
+                self.recording_prepared = False
+                self.update_controls()
+
+            return
 
         if self.pending_voice_audio is not None:
 

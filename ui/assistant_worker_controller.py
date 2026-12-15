@@ -11,11 +11,12 @@ logger = logging.getLogger("voice_assistant.worker_controller")
 
 class AssistantWorkerController(QObject):
 
-    def __init__(self, service, conversation_service, parent=None):
+    def __init__(self, service, conversation_service, recording_service, parent=None):
         super().__init__(parent)
 
         self.service = service
         self.conversation_service = conversation_service
+        self.recording_service = recording_service
         self.worker = None
         self.finished_callback = None
 
@@ -30,6 +31,7 @@ class AssistantWorkerController(QObject):
         error_callback,
         finished_callback,
         title_callback,
+        recording_prepared_callback,
         chat_id,
         audio=None,
         text=None,
@@ -43,6 +45,7 @@ class AssistantWorkerController(QObject):
 
         worker = AssistantWorker(
             service=self.service,
+            recording_service=self.recording_service,
             conversation_service=self.conversation_service,
             chat_id=chat_id,
             mode=mode,
@@ -58,6 +61,11 @@ class AssistantWorkerController(QObject):
         worker.error.connect(error_callback)
         worker.finished.connect(self._on_worker_finished)
         worker.title_generated.connect(title_callback)
+
+        if recording_prepared_callback is not None:
+            worker.recording_prepared.connect(
+                recording_prepared_callback
+            )
 
         self.worker = worker
         self.finished_callback = finished_callback
@@ -98,7 +106,7 @@ class AssistantWorkerController(QObject):
 
             worker.requestInterruption()
 
-            if worker.mode != "load":
+            if worker.mode not in ("load", "prepare_recording"):
 
                 try:
                     self.service.cancel_response()
@@ -117,6 +125,14 @@ class AssistantWorkerController(QObject):
                     )
 
             worker.wait()
+
+        if worker.mode == "prepare_recording":
+            try:
+                self.recording_service.cancel_recording()
+            except Exception:
+                logger.exception(
+                    "Ошибка освобождения движков записи при закрытии"
+                )
 
         self.worker = None
         self.finished_callback = None

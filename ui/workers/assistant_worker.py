@@ -15,10 +15,12 @@ class AssistantWorker(QThread):
     answer_completed = Signal(str)
     error = Signal(str)
     title_generated = Signal(str, str)
+    recording_prepared = Signal()
 
     def __init__(
         self,
         service,
+        recording_service,
         conversation_service,
         chat_id,
         mode,
@@ -28,6 +30,7 @@ class AssistantWorker(QThread):
         super().__init__()
 
         self.service = service
+        self.recording_service = recording_service
         self.conversation_service = conversation_service
         self.chat_id = chat_id
         self.mode = mode
@@ -38,6 +41,23 @@ class AssistantWorker(QThread):
 
         try:
             if self.isInterruptionRequested():
+                return
+
+            # Подготовка движков для записи
+            if self.mode == "prepare_recording":
+
+                logger.info("Начата подготовка записи")
+
+                self.recording_service.prepare_recording(
+                    status_callback=self.status.emit
+                )
+
+                if self.isInterruptionRequested():
+                    self.recording_service.cancel_recording()
+                    return
+
+                logger.info("Движки записи готовы")
+                self.recording_prepared.emit()
                 return
 
             # Загрузка моделей
@@ -57,7 +77,7 @@ class AssistantWorker(QThread):
 
                 logger.info("Начато выполнение голосового запроса")
 
-                self.text = self.service.recognize_speech(
+                self.text = self.recording_service.recognize_speech(
                     self.audio,
                     status_callback=self.status.emit
                 )
