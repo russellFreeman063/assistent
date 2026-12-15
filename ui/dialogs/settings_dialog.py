@@ -49,8 +49,17 @@ class HotkeyInput(QLineEdit):
 
 class SettingsDialog(QDialog):
 
-    def __init__(self, settings, llm_configuration, parent=None):
+    def __init__(
+        self,
+        settings,
+        llm_configuration,
+        llm_default_configurations,
+        parent=None,
+    ):
         super().__init__(parent)
+
+        self.llm_default_configurations = llm_default_configurations
+        self._reset_llm_providers = set()
 
         self.setWindowTitle("Настройки")
         self.setMinimumSize(620, 570)
@@ -233,6 +242,26 @@ class SettingsDialog(QDialog):
         )
 
         layout.addStretch()
+
+        # Сброс параметров выбранного провайдера.
+
+        reset_layout = QHBoxLayout()
+
+        reset_layout.addWidget(
+            QLabel("Восстановить исходные параметры провайдера:")
+        )
+
+        reset_layout.addStretch()
+
+        self.llm_defaults_button = QPushButton("По умолчанию")
+
+        self.llm_defaults_button.clicked.connect(
+            self.reset_llm_provider_defaults
+        )
+
+        reset_layout.addWidget(self.llm_defaults_button)
+
+        layout.addLayout(reset_layout)
 
         layout.addWidget(
             QLabel(
@@ -440,15 +469,26 @@ class SettingsDialog(QDialog):
 
         provider = self.provider_combo.currentData()
 
+        provider_settings = {}
+
+        # При сбросе включаем также параметры,
+        # которые пока не отображаются в интерфейсе.
+        if provider in self._reset_llm_providers:
+            provider_settings.update(
+                self.llm_default_configurations[provider]
+            )
+
         if provider == "ollama":
-            provider_settings = {
+
+            provider_settings.update({
                 "url": self.ollama_url_input.text().strip(),
                 "model": self.ollama_model_input.text().strip(),
                 "timeout": self.ollama_timeout_spin.value(),
-            }
+            })
 
-        else:
-            provider_settings = {
+        elif provider == "llama_cpp":
+
+            provider_settings.update({
                 "model_path": self.llama_model_path_input.text().strip(),
                 "n_ctx": self.llama_n_ctx_spin.value(),
                 "n_batch": self.llama_n_batch_spin.value(),
@@ -462,9 +502,81 @@ class SettingsDialog(QDialog):
                 "top_p": self.llama_top_p_spin.value(),
                 "repeat_penalty": self.llama_repeat_penalty_spin.value(),
                 "max_tokens": self.llama_max_tokens_spin.value(),
-            }
+            })
 
         return {
             "provider": provider,
             "provider_settings": provider_settings,
         }
+
+    def reset_llm_provider_defaults(self):
+        """Сбрасывает настройки выбранного провайдера."""
+
+        provider = self.provider_combo.currentData()
+
+        defaults = self.llm_default_configurations.get(provider)
+
+        if not isinstance(defaults, dict):
+            return
+
+        if provider == "ollama":
+
+            self.ollama_url_input.setText(
+                defaults.get("url", "")
+            )
+
+            self.ollama_model_input.setText(
+                defaults.get("model", "")
+            )
+
+            self.ollama_timeout_spin.setValue(
+                self._to_int(defaults.get("timeout"), 180)
+            )
+
+        elif provider == "llama_cpp":
+
+            self.llama_model_path_input.setText(
+                defaults.get("model_path", "")
+            )
+
+            self.llama_n_ctx_spin.setValue(
+                self._to_int(defaults.get("n_ctx"), 4096)
+            )
+
+            self.llama_n_batch_spin.setValue(
+                self._to_int(defaults.get("n_batch"), 512)
+            )
+
+            self.llama_n_threads_spin.setValue(
+                self._to_int(defaults.get("n_threads"), 0)
+            )
+
+            self.llama_n_gpu_layers_spin.setValue(
+                self._to_int(defaults.get("n_gpu_layers"), 0)
+            )
+
+            self.llama_use_mmap_checkbox.setChecked(
+                defaults.get("use_mmap", True)
+            )
+
+            self.llama_chat_format_input.setText(
+                defaults.get("chat_format") or ""
+            )
+
+            self.llama_temperature_spin.setValue(
+                self._to_float(defaults.get("temperature"), 0.7)
+            )
+
+            self.llama_top_p_spin.setValue(
+                self._to_float(defaults.get("top_p"), 0.9)
+            )
+
+            self.llama_repeat_penalty_spin.setValue(
+                self._to_float(defaults.get("repeat_penalty"), 1.1)
+            )
+
+            self.llama_max_tokens_spin.setValue(
+                self._to_int(defaults.get("max_tokens"), 2048)
+            )
+
+        self._reset_llm_providers.add(provider)

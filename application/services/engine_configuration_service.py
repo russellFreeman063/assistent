@@ -1,4 +1,7 @@
 from typing import Any
+from copy import deepcopy
+
+from domain.models.engine_config import DEFAULT_ENGINE_CONFIG
 
 
 SUPPORTED_LLM_PROVIDERS = {
@@ -65,3 +68,9 @@ class EngineConfigurationService:
         })
 
         return self.get_llm_configuration()
+
+    def get_default_llm_configurations(self) -> dict[str, Any]:
+        """Возвращает значения по умолчанию для всех LLM-провайдеров."""
+        return deepcopy(
+            DEFAULT_ENGINE_CONFIG["llm"]["providers"]
+        )

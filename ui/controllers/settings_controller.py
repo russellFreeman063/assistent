@@ -43,6 +43,9 @@ class SettingsController:
             llm_configuration=(
                 self.engine_configuration_service.get_llm_configuration()
             ),
+            llm_default_configurations=(
+                self.engine_configuration_service.get_default_llm_configurations()
+            ),
             parent=self.parent,
         )
 
