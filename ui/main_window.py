@@ -4,6 +4,7 @@ import logging
 from PySide6.QtCore import QTimer, Qt
 from PySide6.QtWidgets import (
     QApplication,
+    QCheckBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -233,6 +234,21 @@ class AssistantWindow(QMainWindow):
         )
 
         input_layout.addWidget(self.input_field)
+
+        self.thinking_checkbox = QCheckBox("Thinking")
+        self.thinking_checkbox.setChecked(
+            bool(self.settings_service.get("thinking_enabled"))
+        )
+
+        self.thinking_checkbox.toggled.connect(
+            self.on_thinking_toggled
+        )
+
+        self.thinking_checkbox.setToolTip(
+            "Включает или отключает режим рассуждений модели."
+        )
+
+        input_layout.addWidget(self.thinking_checkbox)
 
         self.send_button = QPushButton("Отправить")
         input_layout.addWidget(self.send_button)
@@ -665,6 +681,11 @@ class AssistantWindow(QMainWindow):
             title_callback=self.on_title_generated,
             recording_prepared_callback=self.on_recording_prepared,
             chat_id=self.current_chat_id,
+            thinking=(
+                self.thinking_checkbox.isChecked()
+                if mode in ("text", "voice")
+                else None
+            ),
         )
 
     def on_recording_prepared(self):
@@ -1006,6 +1027,7 @@ class AssistantWindow(QMainWindow):
         self.new_chat_button.setEnabled(ready)
         self.restore_button.setEnabled(ready)
         self.search_input.setEnabled(ready)
+        self.thinking_checkbox.setEnabled(ready)
 
         self.send_button.setEnabled(ready)
         self.input_field.setEnabled(ready)
@@ -1098,3 +1120,24 @@ class AssistantWindow(QMainWindow):
         logger.info("Приложение закрывается")
 
         event.accept()
+
+    def on_thinking_toggled(self, enabled: bool):
+        try:
+            self.settings_service.update_settings({
+                "thinking_enabled": enabled,
+            })
+
+        except Exception as exc:
+            logger.exception(
+                "Не удалось сохранить настройку Thinking"
+            )
+
+            self.statusBar().showMessage(
+                f"Не удалось сохранить настройку Thinking: {exc}"
+            )
+
+            self.thinking_checkbox.blockSignals(True)
+            self.thinking_checkbox.setChecked(
+                bool(self.settings_service.get("thinking_enabled"))
+            )
+            self.thinking_checkbox.blockSignals(False)

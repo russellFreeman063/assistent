@@ -6,10 +6,12 @@ from threading import Event
 class LLMBase(ABC):
     @abstractmethod
     def generate(
-    self,
-    messages: list[dict[str, str]],
-    cancel_event: Event,
-) -> Iterator[str]:
+        self,
+        messages: list[dict[str, str]],
+        cancel_event: Event,
+        *,
+        thinking: bool | None = None,
+    ) -> Iterator[str]:
         """
         Генерирует ответ на основе переданной истории сообщений.
 

@@ -84,14 +84,21 @@ class LLMEngine:
         self.provider.cancel_generation()
 
     
-    def generate(self, user_text):
+    def generate(
+        self,
+        user_text,
+        thinking: bool | None = None,
+    ):
 
         self.cancel_event.clear()
         self.add_message("user", user_text)
 
-        return self._generate_stream()
+        return self._generate_stream(thinking=thinking)
 
-    def _generate_stream(self):
+    def _generate_stream(
+        self,
+        thinking: bool | None = None,
+    ):
 
         answer_parts = []
 
@@ -101,6 +108,7 @@ class LLMEngine:
             for content in self.provider.generate(
                 self.messages,
                 self.cancel_event,
+                thinking=thinking,
             ):
                 if self.cancel_event.is_set():
                     break

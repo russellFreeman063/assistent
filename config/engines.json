@@ -2,13 +2,26 @@
     "schema_version": 1,
     "llm": {
         "enabled": true,
-        "provider": "ollama",
+        "provider": "llama_cpp",
         "providers": {
             "ollama": {
                 "url": "http://127.0.0.1:11434/api/chat",
                 "model": "qwen32k:latest",
                 "think": false,
                 "timeout": 180
+            },
+            "llama_cpp": {
+                "model_path": "D:/IDE/ai/LFM2.5-2.6B-UNCENSORED-ABLITERATED-PHILADELPHIA-CLASS.i1-Q4_K_M.gguf",
+                "n_ctx": 32000,
+                "n_batch": 512,
+                "n_threads": 8,
+                "n_gpu_layers": 0,
+                "use_mmap": true,
+                "chat_format": null,
+                "temperature": 0.2,
+                "top_p": 0.9,
+                "repeat_penalty": 1.1,
+                "max_tokens": 2048
             }
         }
     },

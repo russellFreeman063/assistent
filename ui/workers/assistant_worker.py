@@ -26,6 +26,7 @@ class AssistantWorker(QThread):
         mode,
         audio=None,
         text=None,
+        thinking: bool | None = None,
     ):
         super().__init__()
 
@@ -36,6 +37,7 @@ class AssistantWorker(QThread):
         self.mode = mode
         self.audio = audio
         self.text = text
+        self.thinking = thinking
 
     def run(self):
 
@@ -130,6 +132,7 @@ class AssistantWorker(QThread):
                 assistant_started_callback=self.assistant_started.emit,
                 token_callback=self.token.emit,
                 answer_completed_callback=self.answer_completed.emit,
+                thinking=self.thinking,
             )
 
             logger.info("Обработка запроса завершена")

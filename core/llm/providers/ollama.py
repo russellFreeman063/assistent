@@ -35,15 +35,20 @@ class OllamaProvider(LLMBase):
         self.response_lock = threading.Lock()
 
     def generate(
-        self,
-        messages: list[dict[str, str]],
-        cancel_event: Event,
-    ) -> Iterator[str]:
+    self,
+    messages: list[dict[str, str]],
+    cancel_event: Event,
+    thinking: bool | None = None,
+) -> Iterator[str]:
+
+        think_enabled = (
+            self.think if thinking is None else thinking
+        )
 
         payload = {
             "model": self.model,
             "messages": messages,
-            "think": self.think,
+            "think": think_enabled,
             "stream": True,
         }
 
@@ -74,11 +79,15 @@ class OllamaProvider(LLMBase):
                 self.current_response = response
 
             logger.info(
-                "Установлено соединение с Ollama. Модель: %s",
+                "Установлено соединение с Ollama. "
+                "Модель: %s, Thinking: %s",
                 self.model,
+                think_enabled,
             )
 
             try:
+                in_thinking = False
+
                 for line in response:
 
                     if cancel_event.is_set():
@@ -91,15 +100,32 @@ class OllamaProvider(LLMBase):
                         line.decode("utf-8")
                     )
 
-                    content = data.get(
-                        "message", {}
-                    ).get("content", "")
+                    message = data.get("message", {})
+
+                    thinking_text = message.get("thinking") or ""
+                    content = message.get("content") or ""
+
+                    if thinking_text:
+
+                        if not in_thinking:
+                            yield "<think>"
+                            in_thinking = True
+
+                        yield thinking_text
 
                     if content:
+
+                        if in_thinking:
+                            yield "</think>"
+                            in_thinking = False
+
                         yield content
 
                     if data.get("done", False):
                         break
+
+                if in_thinking:
+                    yield "</think>"
 
             finally:
                 response.close()

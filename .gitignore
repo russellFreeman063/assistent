@@ -9,3 +9,4 @@ logs/
 # Пользовательские данные
 data/history.json
 config/settings.json
+config/engines.json

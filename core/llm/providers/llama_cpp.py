@@ -51,6 +51,10 @@ class LlamaCppProvider(LLMBase):
 
         self._active_cancel_event = None
 
+        self._default_chat_handler = None
+        self._default_chat_format = None
+        self._direct_chat_handler = None
+
     def load_model(self):
         """Загружает GGUF-модель, если она ещё не загружена."""
 
@@ -100,6 +104,10 @@ class LlamaCppProvider(LLMBase):
             try:
                 self._model = Llama(**model_options)
 
+                self._default_chat_handler = self._model.chat_handler
+                self._default_chat_format = self._model.chat_format
+                self._direct_chat_handler = self._build_direct_chat_handler()
+
             except Exception as exc:
                 logger.exception(
                     "Ошибка загрузки GGUF-модели: %s",
@@ -141,6 +149,8 @@ class LlamaCppProvider(LLMBase):
         self,
         messages: list[dict[str, str]],
         cancel_event: Event,
+        *,
+        thinking: bool | None = None,
     ) -> Iterator[str]:
 
         # Один экземпляр llama.cpp не должен одновременно
@@ -164,6 +174,21 @@ class LlamaCppProvider(LLMBase):
                 self._active_cancel_event = cancel_event
 
             self.load_model()
+
+            if thinking is False:
+                if self._direct_chat_handler is not None:
+                    self._model.chat_handler = self._direct_chat_handler
+                else:
+                    logger.warning(
+                        "Для этой GGUF-модели не найден шаблон "
+                        "отключения Thinking. Используется стандартный."
+                    )
+                    self._model.chat_handler = self._default_chat_handler
+                    self._model.chat_format = self._default_chat_format
+
+            else:
+                self._model.chat_handler = self._default_chat_handler
+                self._model.chat_format = self._default_chat_format
 
             if cancel_event.is_set():
                 return
@@ -223,3 +248,58 @@ class LlamaCppProvider(LLMBase):
 
         if cancel_event is not None:
             cancel_event.set()
+
+    def _build_direct_chat_handler(self):
+        """Создаёт вариант шаблона LFM2.5 без этапа Thinking."""
+
+        template = self._model.metadata.get(
+            "tokenizer.chat_template"
+        )
+
+        if not isinstance(template, str):
+            return None
+
+        thinking_prompt = (
+            r'{{- "<|im_start|>assistant\n<think>" -}}'
+        )
+
+        direct_prompt = (
+            r'{{- "<|im_start|>assistant\n</think>" -}}'
+        )
+
+        if thinking_prompt not in template:
+            return None
+
+        direct_template = template.replace(
+            thinking_prompt,
+            direct_prompt,
+            1,
+        )
+
+        from llama_cpp import llama_chat_format
+
+        eos_token_id = self._model.token_eos()
+        bos_token_id = self._model.token_bos()
+
+        low_level_model = self._model._model
+
+        eos_token = (
+            low_level_model.token_get_text(eos_token_id)
+            if eos_token_id >= 0 else ""
+        )
+
+        bos_token = (
+            low_level_model.token_get_text(bos_token_id)
+            if bos_token_id >= 0 else ""
+        )
+
+        formatter = llama_chat_format.Jinja2ChatFormatter(
+            template=direct_template,
+            eos_token=eos_token,
+            bos_token=bos_token,
+            stop_token_ids=(
+                [eos_token_id] if eos_token_id >= 0 else None
+            ),
+        )
+
+        return formatter.to_chat_handler()

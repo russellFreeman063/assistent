@@ -8,6 +8,7 @@ DEFAULT_SETTINGS = {
     "sounds_enabled": True,
     "diagnostics_enabled": False,
     "theme": "dark",
+    "thinking_enabled": True,
     "font_size": 14,
 }
 

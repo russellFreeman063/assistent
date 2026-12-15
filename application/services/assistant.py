@@ -16,6 +16,7 @@ class AssistantService:
         assistant_started_callback=None,
         token_callback=None,
         answer_completed_callback=None,
+        thinking: bool | None = None,
     ):
         """Генерирует текстовый ответ через LLM."""
 
@@ -31,7 +32,10 @@ class AssistantService:
             assistant_started_callback()
 
         try:
-            for part in self.llm.generate(text):
+            for part in self.llm.generate(
+                text,
+                thinking=thinking,
+            ):
 
                 if self.llm.cancel_event.is_set():
                     break

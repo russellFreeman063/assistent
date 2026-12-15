@@ -44,6 +44,7 @@ class LLMTitleGenerator:
         for part in self.provider.generate(
             messages,
             self.cancel_event,
+            thinking=False,
         ):
             if self.cancel_event.is_set():
                 return None
@@ -68,6 +69,12 @@ class LLMTitleGenerator:
                 title = title[len(prefix):].strip()
                 break
 
+        if "</think>" in title:
+            title = title.rsplit("</think>", 1)[-1].strip()
+
+        elif "<think>" in title:
+            return None
+                
         return title or None
 
     def cancel_generation(self):

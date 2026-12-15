@@ -19,6 +19,7 @@ class ManagedLLMProvider(LLMBase):
         self,
         messages: list[dict[str, str]],
         cancel_event: Event,
+        thinking: bool | None = None,
     ) -> Iterator[str]:
 
         # Получаем провайдер. Если он ещё не создан,
@@ -34,6 +35,7 @@ class ManagedLLMProvider(LLMBase):
                 yield from provider.generate(
                     messages,
                     cancel_event,
+                    thinking=thinking,
                 )
 
             finally:

@@ -35,6 +35,7 @@ class AssistantWorkerController(QObject):
         chat_id,
         audio=None,
         text=None,
+        thinking: bool | None = None,
     ):
         """Создаёт и запускает рабочий поток."""
 
@@ -51,6 +52,7 @@ class AssistantWorkerController(QObject):
             mode=mode,
             audio=audio,
             text=text,
+            thinking=thinking,
         )
 
         worker.status.connect(status_callback)
