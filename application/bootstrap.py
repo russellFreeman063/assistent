@@ -75,12 +75,14 @@ def create_application_context() -> ApplicationContext:
     speech = SpeechEngine()
 
     # LLM
+    llm_provider = LLMProviderFactory.create(llm_config)
+
     llm = LLMEngine(
-        provider=LLMProviderFactory.create(llm_config)
+        provider=llm_provider
     )
 
     title_generator = LLMTitleGenerator(
-        provider=LLMProviderFactory.create(llm_config)
+        provider=llm_provider
     )
 
     # Прикладные сервисы
