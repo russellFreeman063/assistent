@@ -51,6 +51,51 @@ class SpeechEngine:
         self.stream = None
         self.lock = threading.Lock()
 
+    def set_recognizer(
+        self,
+        recognizer: RecognizerBase | None,
+        loaded: bool = False,
+    ):
+        """Подключает экземпляр распознавателя речи."""
+
+        if self.stream is not None:
+            raise RuntimeError(
+                "Нельзя менять ASR во время работы аудиопотока."
+            )
+
+        self.recognizer = recognizer
+        self.recognizer_loaded = (
+            recognizer is not None and loaded
+        )
+
+        logger.info(
+            "ASR подключён. Загружен: %s",
+            self.recognizer_loaded,
+        )
+
+
+    def set_vad(
+        self,
+        vad: VADBase | None,
+        loaded: bool = False,
+    ):
+        """Подключает экземпляр VAD."""
+
+        if self.stream is not None:
+            raise RuntimeError(
+                "Нельзя менять VAD во время работы аудиопотока."
+            )
+
+        self.vad = vad
+        self.vad_loaded = (
+            vad is not None and loaded
+        )
+
+        logger.info(
+            "VAD подключён. Загружен: %s",
+            self.vad_loaded,
+        )
+
     def load_model(self) -> dict[str, str]:
         """Независимая загрузка ASR и VAD."""
 
