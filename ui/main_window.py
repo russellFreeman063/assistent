@@ -1,7 +1,7 @@
 import logging
 
 
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QCheckBox,
@@ -21,6 +21,7 @@ from ui.controllers.chat_history_controller import ChatHistoryController
 from ui.controllers.settings_controller import SettingsController
 from ui.controllers.application_controller import ApplicationController
 from ui.controllers.hotkey_controller import HotkeyController
+from ui.controllers.voice_controller import VoiceController
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.widgets.message_components import MessageListView
 from ui.controllers.message_controller import MessageController
@@ -88,10 +89,6 @@ class AssistantWindow(QMainWindow):
             self.on_title_generated
         )
 
-        self.application_controller.recording_prepared.connect(
-            self.on_recording_prepared
-        )
-
         self.application_controller.worker_finished.connect(
             self.on_worker_finished
         )
@@ -120,18 +117,6 @@ class AssistantWindow(QMainWindow):
 
             self.statusBar().showMessage(
             f"Ошибка горячих клавиш: {exc}"
-        )
-
-        self.recording = False
-        self.pending_recording_start = False
-        self.recording_prepared = False
-
-        self.pending_voice_audio = None
-
-        self.silence_timer = QTimer(self)
-        self.silence_timer.setInterval(100)
-        self.silence_timer.timeout.connect(
-            self.check_recording_silence
         )
 
         # --------------------------------------------------
@@ -303,6 +288,17 @@ class AssistantWindow(QMainWindow):
         self.cancel_button = QPushButton("Отменить запись")
         self.skip_button = QPushButton("Пропустить ответ")
 
+        self.voice_controller = VoiceController(
+            recording_service=self.recording_service,
+            application_controller=self.application_controller,
+            record_button=self.record_button,
+            chat_id_provider=lambda: self.current_chat_id,
+            status_callback=self.statusBar().showMessage,
+            update_controls_callback=self.update_controls,
+            thinking_provider=lambda: self.thinking_checkbox.isChecked(),
+            parent=self,
+        )
+
         voice_layout.addWidget(self.record_button)
         voice_layout.addWidget(self.cancel_button)
         voice_layout.addWidget(self.skip_button)
@@ -365,8 +361,14 @@ class AssistantWindow(QMainWindow):
         self.send_button.clicked.connect(self.send_text)
         self.input_field.returnPressed.connect(self.send_text)
 
-        self.record_button.clicked.connect(self.toggle_recording)
-        self.cancel_button.clicked.connect(self.cancel_recording)
+        self.record_button.clicked.connect(
+            self.voice_controller.toggle_recording
+        )
+
+        self.cancel_button.clicked.connect(
+            self.voice_controller.cancel_recording
+        )
+
         self.skip_button.clicked.connect(self.skip_response)
 
         self.new_chat_button.clicked.connect(self.new_chat)
@@ -699,8 +701,6 @@ class AssistantWindow(QMainWindow):
     def on_busy_changed(self, busy):
         self.update_controls()
 
-    def on_recording_prepared(self):
-        self.recording_prepared = True
 
     # --------------------------------------------------
     # Сохранение сообщений
@@ -778,116 +778,11 @@ class AssistantWindow(QMainWindow):
     # Запись с микрофона
     # --------------------------------------------------
 
-    def check_recording_silence(self):
-
-        if not self.recording:
-            self.silence_timer.stop()
-            return
-
-        silence_duration = self.recording_service.get_silence_duration()
-
-        if silence_duration is not None and silence_duration >= 2.0:
-
-            self.silence_timer.stop()
-
-            self.statusBar().showMessage(
-                "Обнаружена тишина. Завершаю запись..."
-            )
-
-            self.finish_recording()
-
     def toggle_recording(self):
-
-        if self.busy:
-            return
-
-        if not self.recording:
-
-            self.pending_recording_start = True
-            self.recording_prepared = False
-
-            self.statusBar().showMessage(
-                "Подготавливаю микрофон..."
-            )
-
-            self.start_worker(
-                mode="prepare_recording"
-            )
-
-        else:
-            self.finish_recording()
-
-    def finish_recording(self):
-
-        try:
-            self.silence_timer.stop()
-
-            audio = self.recording_service.stop_recording()
-
-            logger.info("Пользователь завершил запись")
-
-            self.recording = False
-
-            self.record_button.setText("🎙 Начать запись")
-
-            if audio is None:
-
-                self.update_controls()
-
-                self.statusBar().showMessage(
-                    "Запись слишком короткая или пустая."
-                )
-
-                return
-
-            if self.busy:
-                self.pending_voice_audio = audio
-
-                self.statusBar().showMessage(
-                "Запись принята. Ожидаю завершения предыдущего ответа..."
-                )
-
-                return
-
-            self.start_worker(
-                mode="voice",
-                audio=audio
-            )
-
-        except Exception as exc:
-
-            logger.exception("Ошибка обработки записи в интерфейсе")
-
-            self.recording = False
-
-            self.record_button.setText("🎙 Начать запись")
-
-            self.update_controls()
-
-            self.statusBar().showMessage(
-                f"Ошибка обработки записи: {exc}"
-            )
+        self.voice_controller.toggle_recording()
 
     def cancel_recording(self):
-
-        logger.info("Пользователь отменил запись")
-
-        if not self.recording:
-            return
-
-        self.silence_timer.stop()
-
-        self.recording_service.cancel_recording()
-
-        self.recording = False
-
-        self.record_button.setText("🎙 Начать запись")
-
-        self.update_controls()
-
-        self.statusBar().showMessage(
-            "Запись отменена."
-        )
+        self.voice_controller.cancel_recording()
 
     def cancel_current_action(self):
 
@@ -898,7 +793,9 @@ class AssistantWindow(QMainWindow):
 
         elif self.busy:
             self.skip_response()
-
+    @property
+    def recording(self):
+        return self.voice_controller.recording
 
     # --------------------------------------------------
     # Обработка ответа
@@ -974,56 +871,9 @@ class AssistantWindow(QMainWindow):
 
         self.messages.cancel_streaming_message()
 
-        # Запускаем микрофон только после успешной подготовки движков.
-        if self.pending_recording_start:
-
-            self.pending_recording_start = False
-
-            if self.recording_prepared:
-
-                self.recording_prepared = False
-
-                try:
-                    self.recording_service.start_recording()
-
-                    logger.info("Пользователь начал запись")
-
-                    self.recording = True
-                    self.silence_timer.start()
-
-                    self.record_button.setText("Остановить запись")
-                    self.update_controls()
-
-                    self.statusBar().showMessage(
-                        "Слушаю... Говорите."
-                    )
-
-                except Exception as exc:
-
-                    logger.exception("Не удалось начать запись")
-
-                    self.update_controls()
-
-                    self.statusBar().showMessage(
-                        f"Ошибка записи: {exc}"
-                    )
-
-            else:
-                self.recording_prepared = False
-                self.update_controls()
-
-            return
-
-        if self.pending_voice_audio is not None:
-
-            audio = self.pending_voice_audio
-            self.pending_voice_audio = None
-
-            self.start_worker(
-                mode="voice",
-                audio=audio
-            )
-
+        # Голосовой контроллер обрабатывает завершение
+        # подготовки записи и ожидающее аудио.
+        if self.voice_controller.on_worker_finished():
             return
 
         self.update_controls()
@@ -1084,20 +934,8 @@ class AssistantWindow(QMainWindow):
         # Отключаем горячие клавиши
         self.hotkey_controller.close()
 
-        # Останавливаем таймеры
-        self.silence_timer.stop()
-
-        # Отменяем активную запись
-        if self.recording:
-            try:
-                self.recording_service.cancel_recording()
-
-            except Exception:
-                logger.exception(
-                    "Ошибка остановки записи при закрытии приложения"
-                )
-
-            self.recording = False
+        # Останавливаем голосовой контроллер.
+        self.voice_controller.shutdown()
 
         # Останавливаем рабочий поток
         try:
