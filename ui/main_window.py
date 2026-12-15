@@ -19,9 +19,7 @@ from PySide6.QtWidgets import (
 
 from ui.controllers.chat_history_controller import ChatHistoryController
 from ui.controllers.settings_controller import SettingsController
-from ui.controllers.assistant_worker_controller import (
-    AssistantWorkerController,
-)
+from ui.controllers.application_controller import ApplicationController
 from ui.controllers.hotkey_controller import HotkeyController
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.widgets.message_components import MessageListView
@@ -55,13 +53,53 @@ class AssistantWindow(QMainWindow):
         self.current_chat_id = None
         self.settings_service = context.settings_service
 
-        self.worker_controller = AssistantWorkerController(
-            service=self.assistant_service,
+        self.application_controller = ApplicationController(
+            assistant_service=self.assistant_service,
             conversation_service=self.conversation_service,
             recording_service=self.recording_service,
             parent=self,
         )
-        
+
+        self.application_controller.status.connect(
+            self.statusBar().showMessage
+        )
+
+        self.application_controller.transcript.connect(
+            self.on_transcript
+        )
+
+        self.application_controller.assistant_started.connect(
+            self.on_assistant_started
+        )
+
+        self.application_controller.token.connect(
+            self.on_token
+        )
+
+        self.application_controller.answer_completed.connect(
+            self.on_answer_completed
+        )
+
+        self.application_controller.error.connect(
+            self.on_error
+        )
+
+        self.application_controller.title_generated.connect(
+            self.on_title_generated
+        )
+
+        self.application_controller.recording_prepared.connect(
+            self.on_recording_prepared
+        )
+
+        self.application_controller.worker_finished.connect(
+            self.on_worker_finished
+        )
+
+        self.application_controller.busy_changed.connect(
+            self.on_busy_changed
+)
+
         logging.getLogger("voice_assistant").info("Запуск приложения")
 
         self.hotkey_controller = HotkeyController(
@@ -87,7 +125,6 @@ class AssistantWindow(QMainWindow):
         self.recording = False
         self.pending_recording_start = False
         self.recording_prepared = False
-        self.busy = False
 
         self.pending_voice_audio = None
 
@@ -287,7 +324,7 @@ class AssistantWindow(QMainWindow):
         splitter.setSizes([72, 260, 768])
 
         main_layout.addWidget(splitter)
-        
+
         # Контроллер настроек
         self.settings_controller = SettingsController(
             parent=self,
@@ -308,7 +345,7 @@ class AssistantWindow(QMainWindow):
             on_chat_selected=self.on_chat_selected,
             on_chat_menu=self.show_chat_menu,
         )
-        
+
         self.message_controller = MessageController(
             chat_service=self.chat_service,
             conversation_service=self.conversation_service,
@@ -345,7 +382,7 @@ class AssistantWindow(QMainWindow):
         )
 
         self.settings_controller.apply_theme()
-        
+
         # Начальное состояние
         self.cancel_button.setEnabled(False)
         self.skip_button.setEnabled(False)
@@ -355,10 +392,13 @@ class AssistantWindow(QMainWindow):
         # Восстанавливаем историю
         self.initialize_history()
 
+    @property
+    def busy(self):
+        return self.application_controller.busy
 
     # --------------------------------------------------
-# История чатов
-# --------------------------------------------------
+    # История чатов
+    # --------------------------------------------------
 
     def initialize_history(self):
 
@@ -380,7 +420,7 @@ class AssistantWindow(QMainWindow):
         self.history_controller.refresh_chat_list(
             active_chat["id"]
         )
-        
+
         self.load_chat(active_chat["id"])
 
     def update_chat_title(self, chat_id):
@@ -644,51 +684,20 @@ class AssistantWindow(QMainWindow):
 
     def start_worker(self, mode, audio=None, text=None):
 
-        # Перед любой новой генерацией восстанавливаем контекст
-        # из актуальной истории выбранного чата.
-        if mode in ("text", "voice"):
-
-            try:
-                self.conversation_service.prepare_generation(
-                    chat_id=self.current_chat_id,
-                    pending_user_text=text if mode == "text" else None,
-                )
-
-            except Exception as exc:
-
-                logger.exception(
-                    "Не удалось подготовить контекст диалога"
-                )
-
-                self.statusBar().showMessage(
-                    f"Ошибка подготовки диалога: {exc}"
-                )
-
-                return
-
-        self.busy = True
-        self.update_controls()
-
-        self.worker_controller.start(
+        return self.application_controller.start_worker(
             mode=mode,
+            chat_id=self.current_chat_id,
             audio=audio,
             text=text,
-            status_callback=self.statusBar().showMessage,
-            transcript_callback=self.on_transcript,
-            assistant_started_callback=self.on_assistant_started,
-            token_callback=self.on_token,
-            answer_completed_callback=self.on_answer_completed,
-            error_callback=self.on_error,
-            finished_callback=self.on_worker_finished,
-            title_callback=self.on_title_generated,
-            recording_prepared_callback=self.on_recording_prepared,
-            chat_id=self.current_chat_id,
             thinking=(
                 self.thinking_checkbox.isChecked()
                 if mode in ("text", "voice")
                 else None
             ),
         )
+
+    def on_busy_changed(self, busy):
+        self.update_controls()
 
     def on_recording_prepared(self):
         self.recording_prepared = True
@@ -916,7 +925,7 @@ class AssistantWindow(QMainWindow):
     def on_token(self, token):
 
         self.messages.append_streaming_text(token)
-        
+
     def regenerate_answer(self, user_text):
 
         if self.busy or self.recording:
@@ -962,8 +971,6 @@ class AssistantWindow(QMainWindow):
     def on_worker_finished(self):
 
         logger.info("Рабочий поток завершён")
-
-        self.busy = False
 
         self.messages.cancel_streaming_message()
 
@@ -1022,9 +1029,9 @@ class AssistantWindow(QMainWindow):
         self.update_controls()
 
     def update_controls(self):
-        
+
         ready = not self.busy and not self.recording
-                
+
         self.chat_list.setEnabled(ready)
         self.new_chat_button.setEnabled(ready)
         self.restore_button.setEnabled(ready)
@@ -1033,7 +1040,7 @@ class AssistantWindow(QMainWindow):
 
         self.send_button.setEnabled(ready)
         self.input_field.setEnabled(ready)
-        
+
         self.chat_title_button.setEnabled(
             ready and self.current_chat_id is not None
         )
@@ -1043,7 +1050,7 @@ class AssistantWindow(QMainWindow):
 
         if not self.busy:
             self.skip_button.setEnabled(False)
-            
+
         self.messages.set_actions_enabled(ready)
 
     # --------------------------------------------------
@@ -1094,7 +1101,7 @@ class AssistantWindow(QMainWindow):
 
         # Останавливаем рабочий поток
         try:
-            self.worker_controller.shutdown()
+            self.application_controller.shutdown()
 
         except Exception:
             logger.exception(
