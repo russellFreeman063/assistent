@@ -30,9 +30,13 @@ class SpeechEngine:
 
     def __init__(
         self,
-        recognizer: RecognizerBase,
-        vad: VADBase,
+        recognizer: RecognizerBase | None = None,
+        vad: VADBase | None = None,
     ):
+
+        self.recognizer_loaded = False
+        self.vad_loaded = False
+
         self.recognizer = recognizer
 
         self.vad = vad
@@ -47,21 +51,62 @@ class SpeechEngine:
         self.stream = None
         self.lock = threading.Lock()
 
-    def load_model(self):
-        """Загрузка Whisper и Silero VAD."""
+    def load_model(self) -> dict[str, str]:
+        """Независимая загрузка ASR и VAD."""
 
-        logger.info("Начинается загрузка Whisper")
+        results = {}
 
-        self.recognizer.load_model()
+        # ASR
+        if self.recognizer is None:
+            logger.info("ASR отключён")
+            results["asr"] = "disabled"
 
-        logger.info("Whisper успешно загружен")
+        else:
+            self.recognizer_loaded = False
 
-        self.vad.load_model()
+            try:
+                logger.info("Начинается загрузка ASR")
 
-        logger.info("Whisper и Silero VAD успешно загружены")
+                self.recognizer.load_model()
+                self.recognizer_loaded = True
+
+                logger.info("ASR успешно загружен")
+                results["asr"] = "loaded"
+
+            except Exception:
+                logger.exception("Не удалось загрузить ASR")
+                results["asr"] = "error"
+
+        # VAD
+        if self.vad is None:
+            logger.info("VAD отключён")
+            results["vad"] = "disabled"
+
+        else:
+            self.vad_loaded = False
+
+            try:
+                logger.info("Начинается загрузка VAD")
+
+                self.vad.load_model()
+                self.vad_loaded = True
+
+                logger.info("VAD успешно загружен")
+                results["vad"] = "loaded"
+
+            except Exception:
+                logger.exception("Не удалось загрузить VAD")
+                results["vad"] = "error"
+
+        return results
 
     def start_recording(self):
         """Начало записи с микрофона."""
+
+        if not self.recognizer_loaded:
+            raise RuntimeError(
+            "Распознавание речи недоступно: ASR не загружен."
+        )
 
         if self.stream is not None:
             raise RuntimeError("Запись уже выполняется.")
@@ -113,8 +158,11 @@ class SpeechEngine:
         if self.stream is not None:
             raise RuntimeError("Аудиопоток уже запущен.")
 
-        if self.vad is None:
-            raise RuntimeError("Silero VAD ещё не загружен.")
+        if not self.vad_loaded:
+            logger.info(
+            "Мониторинг прерывания недоступен: VAD не загружен."
+            )
+            return False
 
         self.vad.reset_states()
         self.vad_audio_buffer = np.empty(0, dtype=np.float32)
@@ -296,6 +344,11 @@ class SpeechEngine:
 
     def recognize_speech(self, audio):
         """Распознавание речи через подключённый движок."""
+
+        if not self.recognizer_loaded:
+            raise RuntimeError(
+                "Распознавание речи недоступно: ASR не загружен."
+            )
 
         return self.recognizer.recognize(audio)
     

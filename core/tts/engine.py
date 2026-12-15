@@ -7,7 +7,6 @@ import sounddevice as sd
 from .base import TTSBase
 
 
-
 logger = logging.getLogger("voice_assistant.tts")
 
 TTS_SAMPLE_RATE = 48000
@@ -15,8 +14,9 @@ TTS_SAMPLE_RATE = 48000
 
 class TTSEngine:
 
-    def __init__(self, synthesizer: TTSBase):
+    def __init__(self, synthesizer: TTSBase | None = None):
         self.synthesizer = synthesizer
+        self.model_loaded = False
 
         self.stop_event = threading.Event()
 
@@ -24,13 +24,36 @@ class TTSEngine:
         self.stream_thread = None
         self.stream_error = None
 
-    def load_model(self):
+    @property
+    def enabled(self) -> bool:
+        """Показывает, подключён ли синтезатор."""
+        return self.synthesizer is not None
+
+    def load_model(self) -> bool:
         """Загрузка выбранного синтезатора речи."""
 
-        self.synthesizer.load_model()
+        self.model_loaded = False
+
+        if self.synthesizer is None:
+            logger.info("TTS отключён")
+            return False
+
+        try:
+            self.synthesizer.load_model()
+            self.model_loaded = True
+
+            logger.info("Модель TTS успешно загружена")
+            return True
+
+        except Exception:
+            logger.exception("Ошибка загрузки модели TTS")
+            raise
 
     def synthesize(self, text):
         """Синтез текста в аудио."""
+
+        if not self.model_loaded or self.synthesizer is None:
+            raise RuntimeError("TTS недоступен: модель не загружена.")
 
         return self.synthesizer.synthesize(text)
 
@@ -55,6 +78,9 @@ class TTSEngine:
     def speak(self, text):
         """Синтез и воспроизведение речи."""
 
+        if not self.model_loaded:
+            return
+
         self.stop_event.clear()
 
         audio = self.synthesize(text)
@@ -66,6 +92,9 @@ class TTSEngine:
 
     def start_stream(self):
         """Запуск потоковой озвучки."""
+
+        if not self.model_loaded:
+            raise RuntimeError("TTS недоступен: модель не загружена.")
 
         if self.stream_thread is not None:
             raise RuntimeError("Потоковая озвучка уже запущена.")
@@ -100,7 +129,7 @@ class TTSEngine:
         self.stream_queue.put(None)
         self.stream_thread.join()
 
-        logger.info("Поток потоковой озвучки завершён")
+        logger.info("Потоковая озвучка завершена")
 
         self.stream_thread = None
         self.stream_queue = None
@@ -133,6 +162,7 @@ class TTSEngine:
 
         except Exception as exc:
             self.stream_error = exc
+            logger.exception("Ошибка потоковой озвучки")
 
     def stop(self):
         """Остановка воспроизведения."""

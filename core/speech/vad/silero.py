@@ -1,4 +1,3 @@
-
 import logging
 
 import numpy as np
@@ -11,13 +10,30 @@ from .base import VADBase
 logger = logging.getLogger("voice_assistant.speech.vad")
 
 
-SAMPLE_RATE = 16000
-VAD_SPEECH_THRESHOLD = 0.5
+DEFAULT_SAMPLE_RATE = 16000
+DEFAULT_THRESHOLD = 0.5
 
 
 class SileroVAD(VADBase):
 
-    def __init__(self):
+    def __init__(
+        self,
+        sample_rate: int = DEFAULT_SAMPLE_RATE,
+        threshold: float = DEFAULT_THRESHOLD,
+    ):
+        if sample_rate != DEFAULT_SAMPLE_RATE:
+            raise ValueError(
+                "На данный момент SpeechEngine поддерживает "
+                "частоту дискретизации VAD только 16000 Гц."
+            )
+
+        if not 0.0 <= threshold <= 1.0:
+            raise ValueError(
+                "Порог VAD должен находиться в диапазоне от 0 до 1."
+            )
+
+        self.sample_rate = sample_rate
+        self.threshold = threshold
         self.model = None
 
     def load_model(self):
@@ -54,11 +70,14 @@ class SileroVAD(VADBase):
         )
 
         with torch.inference_mode():
-            probability = self.model(tensor, SAMPLE_RATE)
+            probability = self.model(
+                tensor,
+                self.sample_rate
+            )
 
         return float(probability.item())
 
     def is_speech(self, audio_chunk: np.ndarray) -> bool:
         """Проверяет наличие речи."""
 
-        return self.predict(audio_chunk) >= VAD_SPEECH_THRESHOLD
+        return self.predict(audio_chunk) >= self.threshold

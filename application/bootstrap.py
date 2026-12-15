@@ -1,24 +1,26 @@
 import logging
 from dataclasses import dataclass
 
+from application.factories.asr_factory import ASRFactory
+from application.factories.llm_provider_factory import LLMProviderFactory
+from application.factories.vad_factory import VADFactory
+from application.factories.tts_factory import TTSFactory
 from application.services.assistant import AssistantService
 from application.services.recording import RecordingService
 from application.services.chat_service import ChatService
 from application.services.conversation_service import ConversationService
 from application.services.settings_service import SettingsService
 from application.services.chat_backup_service import ChatBackupService
+from application.factories.llm_provider_factory import LLMProviderFactory
 
+from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
 from infrastructure.backups.json_chat_backup_codec import JsonChatBackupCodec
 from core.llm import LLMEngine
-from core.llm.providers.ollama import OllamaProvider
 from core.llm.title_generator import LLMTitleGenerator
 from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
-from core.speech.recognizer import FasterWhisperRecognizer
-from core.speech.vad import SileroVAD
 from core.tts.engine import TTSEngine
-from core.tts.silero import SileroTTS
 
 
 logger = logging.getLogger("voice_assistant")
@@ -32,6 +34,7 @@ class ApplicationContext:
     chat_backup_service: ChatBackupService
     conversation_service: ConversationService
     settings_service: SettingsService
+    engine_config_store: JsonEngineConfigStore
 
 
 def create_application_context() -> ApplicationContext:
@@ -45,28 +48,37 @@ def create_application_context() -> ApplicationContext:
     )
 
     settings_service.initialize()
+    
+    engine_config_store = JsonEngineConfigStore()
+    llm_config = engine_config_store.get_engine("llm")
+
+    asr_config = engine_config_store.get_engine("asr")
+    vad_config = engine_config_store.get_engine("vad")
+    tts_config = engine_config_store.get_engine("tts")
 
     logger.info("Запуск приложения")
 
     # Движки
+
     speech = SpeechEngine(
-        recognizer=FasterWhisperRecognizer(),
-        vad=SileroVAD(),
+        recognizer=ASRFactory.create(asr_config),
+        vad=VADFactory.create(vad_config),
     )
 
     llm = LLMEngine(
-        provider=OllamaProvider()
+        provider=LLMProviderFactory.create(llm_config)
     )
 
     title_generator = LLMTitleGenerator(
-        provider=OllamaProvider()
+        provider=LLMProviderFactory.create(llm_config)
     )
 
     tts = TTSEngine(
-        synthesizer=SileroTTS()
+        synthesizer=TTSFactory.create(tts_config)
     )
 
     # Прикладные сервисы
+    
     recording_service = RecordingService(
         speech=speech
     )
@@ -104,4 +116,5 @@ def create_application_context() -> ApplicationContext:
         conversation_service=conversation_service,
         settings_service=settings_service,
         chat_backup_service=chat_backup_service,
+        engine_config_store=engine_config_store,
     )

@@ -1,0 +1,53 @@
+{
+    "schema_version": 1,
+    "llm": {
+        "enabled": true,
+        "provider": "ollama",
+        "providers": {
+            "ollama": {
+                "url": "http://127.0.0.1:11434/api/chat",
+                "model": "qwen32k:latest",
+                "think": false,
+                "timeout": 180
+            }
+        }
+    },
+    "asr": {
+        "enabled": true,
+        "provider": "faster_whisper",
+        "providers": {
+            "faster_whisper": {
+                "model_size": "small",
+                "device": "cuda",
+                "compute_type": "int8",
+                "local_files_only": true,
+                "language": "ru",
+                "beam_size": 5
+            }
+        }
+    },
+    "vad": {
+        "enabled": true,
+        "provider": "silero",
+        "providers": {
+            "silero": {
+                "sample_rate": 16000,
+                "threshold": 0.5
+            }
+        }
+    },
+    "tts": {
+        "enabled": true,
+        "provider": "silero",
+        "providers": {
+            "silero": {
+                "repo_or_dir": "snakers4/silero-models",
+                "model": "silero_tts",
+                "language": "ru",
+                "speaker": "xenia",
+                "sample_rate": 48000,
+                "device": "cpu"
+            }
+        }
+    }
+}

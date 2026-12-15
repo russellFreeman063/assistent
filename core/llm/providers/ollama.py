@@ -19,7 +19,18 @@ OLLAMA_MODEL = "qwen32k:latest"
 
 class OllamaProvider(LLMBase):
 
-    def __init__(self):
+    def __init__(
+        self,
+        url: str = OLLAMA_URL,
+        model: str = OLLAMA_MODEL,
+        think: bool = False,
+        timeout: float = 180,
+    ):
+        self.url = url
+        self.model = model
+        self.think = think
+        self.timeout = timeout
+
         self.current_response = None
         self.response_lock = threading.Lock()
 
@@ -30,14 +41,14 @@ class OllamaProvider(LLMBase):
     ) -> Iterator[str]:
 
         payload = {
-            "model": OLLAMA_MODEL,
+            "model": self.model,
             "messages": messages,
-            "think": False,
+            "think": self.think,
             "stream": True,
         }
 
         request = urllib.request.Request(
-            OLLAMA_URL,
+            self.url,
             data=json.dumps(
                 payload,
                 ensure_ascii=False,
@@ -52,7 +63,7 @@ class OllamaProvider(LLMBase):
 
             response = urllib.request.urlopen(
                 request,
-                timeout=180,
+                timeout=self.timeout,
             )
 
             with self.response_lock:
@@ -62,7 +73,10 @@ class OllamaProvider(LLMBase):
 
                 self.current_response = response
 
-            logger.info("Установлено соединение с Ollama")
+            logger.info(
+                "Установлено соединение с Ollama. Модель: %s",
+                self.model,
+            )
 
             try:
                 for line in response:

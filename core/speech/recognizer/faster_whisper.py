@@ -1,4 +1,3 @@
-
 import os
 import sysconfig
 from pathlib import Path
@@ -41,31 +40,56 @@ dll_handles = [
 
 class FasterWhisperRecognizer(RecognizerBase):
 
-    def __init__(self):
+    def __init__(
+        self,
+        model_size: str = "small",
+        device: str = "cuda",
+        compute_type: str = "int8",
+        local_files_only: bool = True,
+        language: str = "ru",
+        beam_size: int = 5,
+    ):
         self.model = None
 
-    def load_model(self):
-        """Загрузка модели Whisper Small."""
+        self.model_size = model_size
+        self.device = device
+        self.compute_type = compute_type
+        self.local_files_only = local_files_only
+        self.language = language
+        self.beam_size = beam_size
 
-        logger.info("Начинается загрузка Whisper Small")
+    def load_model(self):
+        """Загрузка выбранной модели Faster Whisper."""
+
+        logger.info(
+            "Начинается загрузка Faster Whisper: %s",
+            self.model_size,
+        )
 
         try:
             self.model = WhisperModel(
-                "small",
-                device="cuda",
-                compute_type="int8",
-                local_files_only=True
+                self.model_size,
+                device=self.device,
+                compute_type=self.compute_type,
+                local_files_only=self.local_files_only,
             )
 
         except Exception:
-            logger.exception("Ошибка загрузки Whisper Small")
+            logger.exception(
+                "Ошибка загрузки Faster Whisper: %s",
+                self.model_size,
+            )
             raise
 
         print("Whisper загружен.")
-        logger.info("Whisper Small успешно загружен")
+
+        logger.info(
+            "Faster Whisper успешно загружен: %s",
+            self.model_size,
+        )
 
     def recognize(self, audio):
-        """Распознавание аудио через Whisper."""
+        """Распознавание аудио через Faster Whisper."""
 
         if self.model is None:
             raise RuntimeError("Whisper ещё не загружен.")
@@ -75,8 +99,8 @@ class FasterWhisperRecognizer(RecognizerBase):
         try:
             segments, info = self.model.transcribe(
                 audio,
-                language="ru",
-                beam_size=5
+                language=self.language,
+                beam_size=self.beam_size,
             )
 
             text = " ".join(
