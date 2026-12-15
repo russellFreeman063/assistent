@@ -75,12 +75,19 @@ class FasterWhisperRecognizer(RecognizerBase):
                 local_files_only=self.local_files_only,
             )
 
-        except Exception:
+        except Exception as exc:
             logger.exception(
                 "Ошибка загрузки Faster Whisper: %s",
                 self.model_size,
             )
-            raise
+
+            raise RuntimeError(
+                f"Не удалось загрузить модель Whisper «{self.model_size}» "
+                f"(устройство: {self.device}, "
+                f"compute_type: {self.compute_type}). "
+                "Убедитесь, что модель доступна локально "
+                "и выбранные настройки устройства поддерживаются."
+            ) from exc
 
         print("Whisper загружен.")
 

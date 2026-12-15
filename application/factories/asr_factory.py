@@ -45,12 +45,24 @@ class ASRFactory:
             )
 
         if provider_name == "faster_whisper":
-            from core.speech.recognizer.faster_whisper import (
-                FasterWhisperRecognizer,
-            )
+            try:
+                from core.speech.recognizer.faster_whisper import (
+                    FasterWhisperRecognizer,
+                )
+
+            except ModuleNotFoundError as exc:
+                missing_module = exc.name or "неизвестный модуль"
+
+                raise RuntimeError(
+                    "Не удалось загрузить Faster Whisper: "
+                    f"не найден модуль «{missing_module}». "
+                    "Проверьте установку faster-whisper и его зависимостей."
+                ) from exc
+
+            except (ImportError, OSError) as exc:
+                raise RuntimeError(
+                    "Не удалось подключить Faster Whisper. "
+                    "Проверьте установку пакета и системных библиотек."
+                ) from exc
 
             return FasterWhisperRecognizer(**provider_config)
-
-        raise ValueError(
-            f"Неизвестный ASR-провайдер: {provider_name}"
-        )
