@@ -1,4 +1,4 @@
-
+import gc
 import logging
 
 import numpy as np
@@ -71,6 +71,19 @@ class SileroTTS(TTSBase):
             raise
 
         logger.info("Модель Silero TTS успешно загружена")
+
+    def unload_model(self):
+        """Освобождение ресурсов Silero TTS."""
+
+        if self.model is None:
+            return
+
+        logger.info("Выгружается Silero TTS")
+
+        self.model = None
+        gc.collect()
+
+        logger.info("Silero TTS выгружена")
 
     def synthesize(self, text: str) -> np.ndarray:
         """Преобразование текста в аудио."""

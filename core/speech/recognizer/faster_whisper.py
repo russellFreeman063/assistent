@@ -2,6 +2,7 @@ import os
 import sysconfig
 from pathlib import Path
 import logging
+import gc
 
 from faster_whisper import WhisperModel
 from core.speech.recognizer.base import RecognizerBase
@@ -87,6 +88,19 @@ class FasterWhisperRecognizer(RecognizerBase):
             "Faster Whisper успешно загружен: %s",
             self.model_size,
         )
+
+    def unload_model(self):
+        """Освобождение ресурсов Faster Whisper."""
+
+        if self.model is None:
+            return
+
+        logger.info("Выгружается Faster Whisper")
+
+        self.model = None
+        gc.collect()
+
+        logger.info("Faster Whisper выгружен")
 
     def recognize(self, audio):
         """Распознавание аудио через Faster Whisper."""

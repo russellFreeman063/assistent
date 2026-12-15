@@ -12,3 +12,8 @@ class RecognizerBase(ABC):
     def recognize(self, audio):
         """Распознавание речи из аудио."""
         pass
+
+    @abstractmethod
+    def unload_model(self):
+        """Освобождение ресурсов модели распознавания речи."""
+        pass

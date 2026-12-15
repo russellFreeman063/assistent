@@ -16,3 +16,8 @@ class TTSBase(ABC):
     def synthesize(self, text: str) -> np.ndarray:
         """Преобразование текста в аудиомассив."""
         pass
+
+    @abstractmethod
+    def unload_model(self):
+        """Освобождение ресурсов модели синтеза речи."""
+        pass

@@ -26,3 +26,8 @@ class VADBase(ABC):
     def is_speech(self, audio_chunk: np.ndarray) -> bool:
         """Определяет, содержит ли аудиоблок речь."""
         pass
+
+    @abstractmethod
+    def unload_model(self):
+        """Освобождение ресурсов модели VAD."""
+        pass

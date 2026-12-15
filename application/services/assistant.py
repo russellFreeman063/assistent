@@ -1,3 +1,9 @@
+import logging
+
+
+logger = logging.getLogger("voice_assistant.assistant")
+
+
 class AssistantService:
 
     def __init__(self, speech, llm, tts):
@@ -70,7 +76,11 @@ class AssistantService:
                         sentence = text_buffer.strip()
                         text_buffer = ""
 
-                        if not sentence:
+                        # Не передаём в TTS фрагменты без букв и цифр.
+                        if not sentence or not any(
+                            character.isalnum()
+                            for character in sentence
+                        ):
                             continue
 
                         if not first_batch_sent:
@@ -131,6 +141,13 @@ class AssistantService:
 
             try:
                 self.tts.finish_stream()
+
+            except Exception:
+                logger.exception(
+                    "Ошибка потоковой озвучки. "
+                    "Продолжаю обработку текстового ответа."
+                )
+
             finally:
                 if interruption_monitor_started:
                     if not self.speech.has_interruption():

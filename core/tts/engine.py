@@ -49,6 +49,24 @@ class TTSEngine:
             logger.exception("Ошибка загрузки модели TTS")
             raise
 
+    def unload_model(self):
+        """Освобождение ресурсов синтезатора."""
+
+        if not self.model_loaded or self.synthesizer is None:
+            return
+
+        if self.stream_thread is not None:
+            raise RuntimeError(
+            "Нельзя выгрузить TTS во время потоковой озвучки."
+            )
+
+        logger.info("Начинается выгрузка TTS")
+
+        self.synthesizer.unload_model()
+        self.model_loaded = False
+
+        logger.info("TTS успешно выгружена")
+
     def synthesize(self, text):
         """Синтез текста в аудио."""
 

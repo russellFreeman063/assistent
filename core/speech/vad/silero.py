@@ -1,4 +1,5 @@
 import logging
+import gc
 
 import numpy as np
 import torch
@@ -50,6 +51,19 @@ class SileroVAD(VADBase):
             raise
 
         logger.info("Silero VAD успешно загружен")
+
+    def unload_model(self):
+        """Освобождение ресурсов Silero VAD."""
+
+        if self.model is None:
+            return
+
+        logger.info("Выгружается Silero VAD")
+
+        self.model = None
+        gc.collect()
+
+        logger.info("Silero VAD выгружен")
 
     def reset_states(self):
         """Сброс внутреннего состояния модели."""
