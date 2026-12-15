@@ -274,6 +274,7 @@ class AssistantWindow(QMainWindow):
         self.settings_controller = SettingsController(
             parent=self,
             settings_service=self.settings_service,
+            engine_configuration_service=context.engine_configuration_service,
             hotkey_controller=self.hotkey_controller,
             message_view=self.messages,
             status_bar=self.statusBar(),

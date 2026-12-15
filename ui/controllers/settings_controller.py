@@ -18,12 +18,14 @@ class SettingsController:
         *,
         parent,
         settings_service,
+        engine_configuration_service,
         hotkey_controller,
         message_view,
         status_bar,
     ):
         self.parent = parent
         self.settings_service = settings_service
+        self.engine_configuration_service = engine_configuration_service
         self.hotkey_controller = hotkey_controller
         self.message_view = message_view
         self.status_bar = status_bar
@@ -38,7 +40,10 @@ class SettingsController:
 
         dialog = SettingsDialog(
             self.settings_service,
-            self.parent,
+            llm_configuration=(
+                self.engine_configuration_service.get_llm_configuration()
+            ),
+            parent=self.parent,
         )
 
         app = QApplication.instance()
@@ -56,6 +61,7 @@ class SettingsController:
             self.save_settings(
                 *dialog.get_values(),
                 dialog,
+                llm_configuration=dialog.get_llm_configuration(),
             )
 
     # --------------------------------------------------
@@ -71,6 +77,7 @@ class SettingsController:
         theme,
         font_size,
         dialog,
+        llm_configuration,
     ):
 
         old_hotkey = self.settings_service.get("hotkey")
@@ -95,8 +102,22 @@ class SettingsController:
 
             return
 
-        # Сохраняем настройки.
+         # Сохраняем настройки приложения и LLM.
+        old_llm_configuration = (
+            self.engine_configuration_service.get_llm_configuration()
+        )
+
+        llm_updated = False
+
         try:
+            updated_llm_configuration = (
+                self.engine_configuration_service.update_llm_configuration(
+                    **llm_configuration
+                )
+            )
+
+            llm_updated = True
+
             self.settings_service.update_settings({
                 "hotkey": hotkey,
                 "cancel_hotkey": cancel_hotkey,
@@ -111,6 +132,24 @@ class SettingsController:
             logger.exception(
                 "Не удалось сохранить настройки"
             )
+
+            # При ошибке второго сохранения возвращаем старую конфигурацию LLM.
+            if llm_updated:
+                try:
+                    old_provider = old_llm_configuration["provider"]
+
+                    self.engine_configuration_service.update_llm_configuration(
+                        provider=old_provider,
+                        provider_settings=(
+                            old_llm_configuration["providers"][old_provider]
+                        ),
+                        enabled=old_llm_configuration["enabled"],
+                    )
+
+                except Exception:
+                    logger.exception(
+                        "Не удалось восстановить прежнюю конфигурацию LLM"
+                    )
 
             # Возвращаем прежние горячие клавиши.
             try:
@@ -136,9 +175,13 @@ class SettingsController:
 
         dialog.accept()
 
-        self.status_bar.showMessage(
-            "Настройки сохранены."
-        )
+        if old_llm_configuration != updated_llm_configuration:
+            self.status_bar.showMessage(
+                "Настройки сохранены. Перезапустите приложение "
+                "для применения изменений LLM."
+            )
+        else:
+            self.status_bar.showMessage("Настройки сохранены.")
 
     # --------------------------------------------------
     # Применение темы

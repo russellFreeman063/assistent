@@ -4,12 +4,18 @@ from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
     QDialog,
+    QDoubleSpinBox,
+    QFileDialog,
+    QFormLayout,
     QHBoxLayout,
     QLabel,
-    QPushButton,
-    QVBoxLayout,
     QLineEdit,
+    QPushButton,
     QSpinBox,
+    QStackedWidget,
+    QTabWidget,
+    QVBoxLayout,
+    QWidget,
 )
 
 
@@ -43,13 +49,56 @@ class HotkeyInput(QLineEdit):
 
 class SettingsDialog(QDialog):
 
-    def __init__(self, settings, parent=None):
+    def __init__(self, settings, llm_configuration, parent=None):
         super().__init__(parent)
 
         self.setWindowTitle("Настройки")
-        self.setMinimumWidth(440)
+        self.setMinimumSize(620, 570)
 
         layout = QVBoxLayout(self)
+
+        self.tabs = QTabWidget()
+        layout.addWidget(self.tabs)
+
+        self._build_general_tab(settings)
+        self._build_llm_tab(llm_configuration)
+
+        buttons = QHBoxLayout()
+
+        self.save_button = QPushButton("Сохранить")
+        self.close_button = QPushButton("Отмена")
+
+        buttons.addStretch()
+        buttons.addWidget(self.save_button)
+        buttons.addWidget(self.close_button)
+
+        layout.addLayout(buttons)
+
+        self.save_button.clicked.connect(self.accept)
+        self.close_button.clicked.connect(self.reject)
+
+    @staticmethod
+    def _to_int(value, default):
+        try:
+            return int(value)
+        except (TypeError, ValueError):
+            return default
+
+    @staticmethod
+    def _to_float(value, default):
+        try:
+            return float(value)
+        except (TypeError, ValueError):
+            return default
+
+    # --------------------------------------------------
+    # Общие настройки
+    # --------------------------------------------------
+
+    def _build_general_tab(self, settings):
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
 
         # Внешний вид
 
@@ -76,7 +125,7 @@ class SettingsDialog(QDialog):
         font_size = settings.get("font_size")
 
         self.font_size_spin.setValue(
-            int(font_size) if font_size is not None else 14
+            self._to_int(font_size, 14)
         )
 
         layout.addWidget(self.font_size_spin)
@@ -120,18 +169,262 @@ class SettingsDialog(QDialog):
 
         layout.addStretch()
 
-        buttons = QHBoxLayout()
+        self.tabs.addTab(page, "Общие")
 
-        self.save_button = QPushButton("Сохранить")
-        self.close_button = QPushButton("Отмена")
+    # --------------------------------------------------
+    # Настройки LLM
+    # --------------------------------------------------
 
-        buttons.addWidget(self.save_button)
-        buttons.addWidget(self.close_button)
+    def _build_llm_tab(self, configuration):
 
-        layout.addLayout(buttons)
+        page = QWidget()
+        layout = QVBoxLayout(page)
 
-        self.save_button.clicked.connect(self.accept)
-        self.close_button.clicked.connect(self.reject)
+        providers = configuration.get("providers", {})
+
+        # Выбор провайдера
+
+        provider_form = QFormLayout()
+
+        self.provider_combo = QComboBox()
+        self.provider_combo.addItem("Ollama", "ollama")
+        self.provider_combo.addItem(
+            "llama.cpp (GGUF)",
+            "llama_cpp"
+        )
+
+        selected_provider = configuration.get(
+            "provider",
+            "ollama"
+        )
+
+        provider_index = self.provider_combo.findData(
+            selected_provider
+        )
+
+        if provider_index >= 0:
+            self.provider_combo.setCurrentIndex(provider_index)
+
+        provider_form.addRow(
+            "Провайдер:",
+            self.provider_combo
+        )
+
+        layout.addLayout(provider_form)
+
+        self.provider_stack = QStackedWidget()
+
+        self._build_ollama_page(
+            providers.get("ollama", {})
+        )
+
+        self._build_llama_cpp_page(
+            providers.get("llama_cpp", {})
+        )
+
+        layout.addWidget(self.provider_stack)
+
+        self.provider_combo.currentIndexChanged.connect(
+            self.provider_stack.setCurrentIndex
+        )
+
+        self.provider_stack.setCurrentIndex(
+            self.provider_combo.currentIndex()
+        )
+
+        layout.addStretch()
+
+        layout.addWidget(
+            QLabel(
+                "Изменения параметров LLM вступят в силу "
+                "после перезапуска приложения."
+            )
+        )
+
+        self.tabs.addTab(page, "Языковая модель")
+
+    def _build_ollama_page(self, configuration):
+
+        page = QWidget()
+        form = QFormLayout(page)
+
+        self.ollama_url_input = QLineEdit(
+            str(configuration.get("url", "http://127.0.0.1:11434/api/chat"))
+        )
+
+        self.ollama_model_input = QLineEdit(
+            str(configuration.get("model", "qwen32k:latest"))
+        )
+
+        self.ollama_timeout_spin = QSpinBox()
+        self.ollama_timeout_spin.setRange(1, 600)
+        self.ollama_timeout_spin.setValue(
+            self._to_int(configuration.get("timeout"), 180)
+        )
+
+        form.addRow("Адрес API:", self.ollama_url_input)
+        form.addRow("Модель:", self.ollama_model_input)
+        form.addRow("Таймаут, секунд:", self.ollama_timeout_spin)
+
+        self.provider_stack.addWidget(page)
+
+    def _build_llama_cpp_page(self, configuration):
+
+        page = QWidget()
+        form = QFormLayout(page)
+
+        # Путь к GGUF
+
+        self.llama_model_path_input = QLineEdit(
+            str(configuration.get("model_path", ""))
+        )
+
+        self.llama_browse_button = QPushButton("Обзор...")
+
+        model_path_layout = QHBoxLayout()
+        model_path_layout.addWidget(
+            self.llama_model_path_input,
+            1
+        )
+        model_path_layout.addWidget(
+            self.llama_browse_button
+        )
+
+        model_path_widget = QWidget()
+        model_path_widget.setLayout(model_path_layout)
+
+        self.llama_browse_button.clicked.connect(
+            self._browse_gguf_model
+        )
+
+        form.addRow("Файл GGUF:", model_path_widget)
+
+        # Контекст и обработка
+
+        self.llama_n_ctx_spin = QSpinBox()
+        self.llama_n_ctx_spin.setRange(512, 131072)
+        self.llama_n_ctx_spin.setSingleStep(512)
+        self.llama_n_ctx_spin.setValue(
+            self._to_int(configuration.get("n_ctx"), 4096)
+        )
+        self.llama_n_ctx_spin.setToolTip(
+            "Размер контекста модели в токенах."
+        )
+
+        self.llama_n_batch_spin = QSpinBox()
+        self.llama_n_batch_spin.setRange(32, 8192)
+        self.llama_n_batch_spin.setValue(
+            self._to_int(configuration.get("n_batch"), 512)
+        )
+
+        self.llama_n_threads_spin = QSpinBox()
+        self.llama_n_threads_spin.setRange(0, 256)
+        self.llama_n_threads_spin.setValue(
+            self._to_int(configuration.get("n_threads"), 0)
+        )
+        self.llama_n_threads_spin.setToolTip(
+            "0 — автоматический выбор количества потоков."
+        )
+
+        self.llama_n_gpu_layers_spin = QSpinBox()
+        self.llama_n_gpu_layers_spin.setRange(-1, 999)
+        self.llama_n_gpu_layers_spin.setValue(
+            self._to_int(configuration.get("n_gpu_layers"), 0)
+        )
+        self.llama_n_gpu_layers_spin.setToolTip(
+            "0 — CPU, -1 — все слои на GPU, "
+            "положительное число — указанное количество слоёв."
+        )
+
+        form.addRow("Размер контекста:", self.llama_n_ctx_spin)
+        form.addRow("Размер batch:", self.llama_n_batch_spin)
+        form.addRow("Потоки CPU:", self.llama_n_threads_spin)
+        form.addRow("Слои GPU:", self.llama_n_gpu_layers_spin)
+
+        self.llama_use_mmap_checkbox = QCheckBox(
+            "Использовать mmap"
+        )
+        self.llama_use_mmap_checkbox.setChecked(
+            configuration.get("use_mmap", True)
+        )
+
+        form.addRow("", self.llama_use_mmap_checkbox)
+
+        self.llama_chat_format_input = QLineEdit(
+            str(configuration.get("chat_format") or "")
+        )
+        self.llama_chat_format_input.setPlaceholderText(
+            "Автоматически"
+        )
+        self.llama_chat_format_input.setToolTip(
+            "Необязательный формат чата. "
+            "Пустое значение — автоматический выбор."
+        )
+
+        form.addRow(
+            "Формат чата:",
+            self.llama_chat_format_input
+        )
+
+        # Параметры генерации
+
+        self.llama_temperature_spin = QDoubleSpinBox()
+        self.llama_temperature_spin.setRange(0.0, 2.0)
+        self.llama_temperature_spin.setSingleStep(0.05)
+        self.llama_temperature_spin.setDecimals(2)
+        self.llama_temperature_spin.setValue(
+            self._to_float(configuration.get("temperature"), 0.7)
+        )
+
+        self.llama_top_p_spin = QDoubleSpinBox()
+        self.llama_top_p_spin.setRange(0.01, 1.0)
+        self.llama_top_p_spin.setSingleStep(0.05)
+        self.llama_top_p_spin.setDecimals(2)
+        self.llama_top_p_spin.setValue(
+            self._to_float(configuration.get("top_p"), 0.9)
+        )
+
+        self.llama_repeat_penalty_spin = QDoubleSpinBox()
+        self.llama_repeat_penalty_spin.setRange(0.5, 2.0)
+        self.llama_repeat_penalty_spin.setSingleStep(0.05)
+        self.llama_repeat_penalty_spin.setDecimals(2)
+        self.llama_repeat_penalty_spin.setValue(
+            self._to_float(
+                configuration.get("repeat_penalty"),
+                1.1
+            )
+        )
+
+        self.llama_max_tokens_spin = QSpinBox()
+        self.llama_max_tokens_spin.setRange(1, 131072)
+        self.llama_max_tokens_spin.setValue(
+            self._to_int(configuration.get("max_tokens"), 2048)
+        )
+
+        form.addRow("Temperature:", self.llama_temperature_spin)
+        form.addRow("Top P:", self.llama_top_p_spin)
+        form.addRow("Repeat penalty:", self.llama_repeat_penalty_spin)
+        form.addRow("Максимум токенов:", self.llama_max_tokens_spin)
+
+        self.provider_stack.addWidget(page)
+
+    def _browse_gguf_model(self):
+
+        current_path = self.llama_model_path_input.text().strip()
+
+        path, _ = QFileDialog.getOpenFileName(
+            self,
+            "Выберите GGUF-модель",
+            current_path,
+            "Модели GGUF (*.gguf);;Все файлы (*)"
+        )
+
+        if path:
+            self.llama_model_path_input.setText(path)
+
+    # --------------------------------------------------
+    # Получение настроек
+    # --------------------------------------------------
 
     def get_values(self):
         return (
@@ -142,3 +435,36 @@ class SettingsDialog(QDialog):
             self.theme_combo.currentData(),
             self.font_size_spin.value(),
         )
+
+    def get_llm_configuration(self):
+
+        provider = self.provider_combo.currentData()
+
+        if provider == "ollama":
+            provider_settings = {
+                "url": self.ollama_url_input.text().strip(),
+                "model": self.ollama_model_input.text().strip(),
+                "timeout": self.ollama_timeout_spin.value(),
+            }
+
+        else:
+            provider_settings = {
+                "model_path": self.llama_model_path_input.text().strip(),
+                "n_ctx": self.llama_n_ctx_spin.value(),
+                "n_batch": self.llama_n_batch_spin.value(),
+                "n_threads": self.llama_n_threads_spin.value(),
+                "n_gpu_layers": self.llama_n_gpu_layers_spin.value(),
+                "use_mmap": self.llama_use_mmap_checkbox.isChecked(),
+                "chat_format": (
+                    self.llama_chat_format_input.text().strip() or None
+                ),
+                "temperature": self.llama_temperature_spin.value(),
+                "top_p": self.llama_top_p_spin.value(),
+                "repeat_penalty": self.llama_repeat_penalty_spin.value(),
+                "max_tokens": self.llama_max_tokens_spin.value(),
+            }
+
+        return {
+            "provider": provider,
+            "provider_settings": provider_settings,
+        }
