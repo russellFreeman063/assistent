@@ -21,6 +21,7 @@ from ui.controllers.conversation_controller import ConversationController
 from ui.controllers.chat_management_controller import ChatManagementController
 from ui.pages.home_page import HomePage
 from ui.pages.chat_page import ChatPage
+from ui.pages.settings_page import SettingsPage
 from ui.widgets.sidebar.left_sidebar import LeftSidebar
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.controllers.message_controller import MessageController
@@ -176,9 +177,21 @@ class AssistantWindow(QMainWindow):
 
         self.home_page = HomePage()
 
+        self.settings_page = SettingsPage(
+            settings=self.settings_service,
+            llm_configuration=(
+                context.engine_configuration_service.get_llm_configuration()
+            ),
+            llm_default_configurations=(
+                context.engine_configuration_service.get_default_llm_configurations()
+            ),
+            parent=self,
+        )
+
         self.page_stack = QStackedWidget()
         self.page_stack.addWidget(self.home_page)
         self.page_stack.addWidget(self.chat_page)
+        self.page_stack.addWidget(self.settings_page)
 
         # При запуске показываем главную страницу.
         self.page_stack.setCurrentWidget(self.home_page)
@@ -199,7 +212,8 @@ class AssistantWindow(QMainWindow):
 
         # Контроллер настроек
         self.settings_controller = SettingsController(
-            parent=self,
+            settings_page=self.settings_page,
+            page_stack=self.page_stack,
             settings_service=self.settings_service,
             engine_configuration_service=context.engine_configuration_service,
             hotkey_controller=self.hotkey_controller,
@@ -346,7 +360,7 @@ class AssistantWindow(QMainWindow):
         )
 
         self.settings_button.clicked.connect(
-            self.settings_controller.open_dialog
+            self.settings_controller.open_page
         )
 
         self.chat_title_button.clicked.connect(

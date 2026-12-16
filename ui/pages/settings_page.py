@@ -1,9 +1,8 @@
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QKeySequence
 from PySide6.QtWidgets import (
     QCheckBox,
     QComboBox,
-    QDialog,
     QDoubleSpinBox,
     QFileDialog,
     QFormLayout,
@@ -47,7 +46,8 @@ class HotkeyInput(QLineEdit):
         self.setText(sequence.toString())
 
 
-class SettingsDialog(QDialog):
+class SettingsPage(QWidget):
+    save_requested = Signal()
 
     def __init__(
         self,
@@ -58,11 +58,10 @@ class SettingsDialog(QDialog):
     ):
         super().__init__(parent)
 
+        self.setObjectName("SettingsPage")
+
         self.llm_default_configurations = llm_default_configurations
         self._reset_llm_providers = set()
-
-        self.setWindowTitle("Настройки")
-        self.setMinimumSize(620, 570)
 
         layout = QVBoxLayout(self)
 
@@ -75,16 +74,15 @@ class SettingsDialog(QDialog):
         buttons = QHBoxLayout()
 
         self.save_button = QPushButton("Сохранить")
-        self.close_button = QPushButton("Отмена")
 
         buttons.addStretch()
         buttons.addWidget(self.save_button)
-        buttons.addWidget(self.close_button)
 
         layout.addLayout(buttons)
 
-        self.save_button.clicked.connect(self.accept)
-        self.close_button.clicked.connect(self.reject)
+        self.save_button.clicked.connect(
+            self.save_requested.emit
+        )
 
     @staticmethod
     def _to_int(value, default):

@@ -1,10 +1,8 @@
 import logging
 
-from PySide6.QtCore import Qt
-from PySide6.QtGui import QFont, QColor, QPalette
-from PySide6.QtWidgets import QApplication, QDialog
+from PySide6.QtGui import QColor, QPalette, QFont
+from PySide6.QtWidgets import QApplication
 
-from ui.dialogs.settings_dialog import SettingsDialog
 from ui.theme import build_stylesheet
 
 
@@ -16,72 +14,52 @@ class SettingsController:
     def __init__(
         self,
         *,
-        parent,
+        settings_page,
+        page_stack,
         settings_service,
         engine_configuration_service,
         hotkey_controller,
         message_view,
         status_bar,
     ):
-        self.parent = parent
+        self.settings_page = settings_page
+        self.page_stack = page_stack
         self.settings_service = settings_service
         self.engine_configuration_service = engine_configuration_service
         self.hotkey_controller = hotkey_controller
         self.message_view = message_view
         self.status_bar = status_bar
 
+        self.settings_page.save_requested.connect(
+            self.save_settings
+        )
+
     # --------------------------------------------------
     # Открытие настроек
     # --------------------------------------------------
 
-    def open_dialog(self, checked=False):
-
-        logger.info("Открытие окна настроек")
-
-        dialog = SettingsDialog(
-            self.settings_service,
-            llm_configuration=(
-                self.engine_configuration_service.get_llm_configuration()
-            ),
-            llm_default_configurations=(
-                self.engine_configuration_service.get_default_llm_configurations()
-            ),
-            parent=self.parent,
-        )
-
-        app = QApplication.instance()
-
-        dialog.setPalette(app.palette())
-        dialog.setStyleSheet(app.styleSheet())
-        dialog.setAttribute(
-            Qt.WidgetAttribute.WA_StyledBackground,
-            True
-        )
-
-        result = dialog.exec()
-
-        if result == QDialog.DialogCode.Accepted:
-            self.save_settings(
-                *dialog.get_values(),
-                dialog,
-                llm_configuration=dialog.get_llm_configuration(),
-            )
+    def open_page(self, checked=False):
+        logger.info("Открытие страницы настроек")
+        self.page_stack.setCurrentWidget(self.settings_page)
 
     # --------------------------------------------------
     # Сохранение настроек
     # --------------------------------------------------
 
-    def save_settings(
-        self,
-        hotkey,
-        cancel_hotkey,
-        sounds_enabled,
-        diagnostics_enabled,
-        theme,
-        font_size,
-        dialog,
-        llm_configuration,
-    ):
+    def save_settings(self):
+
+        (
+            hotkey,
+            cancel_hotkey,
+            sounds_enabled,
+            diagnostics_enabled,
+            theme,
+            font_size,
+        ) = self.settings_page.get_values()
+
+        llm_configuration = (
+            self.settings_page.get_llm_configuration()
+        )
 
         old_hotkey = self.settings_service.get("hotkey")
         old_cancel_hotkey = self.settings_service.get("cancel_hotkey")
@@ -105,7 +83,7 @@ class SettingsController:
 
             return
 
-         # Сохраняем настройки приложения и LLM.
+        # Сохраняем настройки приложения и LLM.
         old_llm_configuration = (
             self.engine_configuration_service.get_llm_configuration()
         )
@@ -175,8 +153,6 @@ class SettingsController:
         self.apply_theme(theme, font_size)
 
         logger.info("Настройки успешно сохранены")
-
-        dialog.accept()
 
         if old_llm_configuration != updated_llm_configuration:
             self.status_bar.showMessage(
