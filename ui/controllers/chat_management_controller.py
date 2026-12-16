@@ -230,9 +230,6 @@ class ChatManagementController:
         if active_chat is None:
             active_chat = self.conversation_service.create_chat()
 
-        if self.history_controller.search_mode:
-            self.history_controller.show_history()
-
         self.history_controller.refresh_chat_list(
             active_chat["id"]
         )
