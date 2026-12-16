@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QSplitter,
     QWidget,
+    QStackedWidget,
 )
 
 from ui.controllers.chat_history_controller import ChatHistoryController
@@ -18,6 +19,7 @@ from ui.controllers.voice_controller import VoiceController
 from ui.controllers.generation_controller import GenerationController
 from ui.controllers.conversation_controller import ConversationController
 from ui.controllers.chat_management_controller import ChatManagementController
+from ui.pages.home_page import HomePage
 from ui.pages.chat_page import ChatPage
 from ui.widgets.sidebar.left_sidebar import LeftSidebar
 from ui.dialogs.chat_dialogs import ChatDialogs
@@ -169,11 +171,24 @@ class AssistantWindow(QMainWindow):
         )
 
         # --------------------------------------------------
+        # Страницы приложения
+        # --------------------------------------------------
+
+        self.home_page = HomePage()
+
+        self.page_stack = QStackedWidget()
+        self.page_stack.addWidget(self.home_page)
+        self.page_stack.addWidget(self.chat_page)
+
+        # При запуске показываем главную страницу.
+        self.page_stack.setCurrentWidget(self.home_page)
+
+        # --------------------------------------------------
         # Общий разделитель
         # --------------------------------------------------
 
         splitter.addWidget(self.left_sidebar)
-        splitter.addWidget(self.chat_page)
+        splitter.addWidget(self.page_stack)
 
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
@@ -228,6 +243,11 @@ class AssistantWindow(QMainWindow):
             busy_provider=lambda: self.busy,
             recording_provider=lambda: self.recording,
             status_callback=self.statusBar().showMessage,
+            on_chat_opened=self.show_chat_page,
+        )
+
+        self.home_page.new_chat_button.clicked.connect(
+            self.conversation_controller.new_chat
         )
 
         self.application_controller.title_generated.connect(
@@ -416,6 +436,9 @@ class AssistantWindow(QMainWindow):
             self.skip_button.setEnabled(False)
 
         self.messages.set_actions_enabled(ready)
+
+    def show_chat_page(self):
+        self.page_stack.setCurrentWidget(self.chat_page)
 
 
     # --------------------------------------------------

@@ -21,6 +21,7 @@ class ConversationController:
         busy_provider,
         recording_provider,
         status_callback,
+        on_chat_opened=None,
     ):
         self.chat_service = chat_service
         self.conversation_service = conversation_service
@@ -36,6 +37,7 @@ class ConversationController:
         self.recording_provider = recording_provider
 
         self.status_callback = status_callback
+        self.on_chat_opened = on_chat_opened
 
     # --------------------------------------------------
     # Инициализация истории
@@ -45,22 +47,10 @@ class ConversationController:
 
         self.status_callback("Готов к работе.")
 
-        chats = self.chat_service.get_chats()
-
-        if not chats:
-            active_chat = self.conversation_service.create_chat()
-
-        else:
-            active_chat = self.chat_service.get_active_chat()
-
-            if active_chat is None:
-                active_chat = chats[-1]
-
-        self.history_controller.refresh_chat_list(
-            active_chat["id"]
-        )
-
-        self.load_chat(active_chat["id"])
+        # Загружаем только список чатов.
+        # Последний активный чат не открываем и не меняем
+        # его сохранённое состояние.
+        self.history_controller.refresh_chat_list()
 
     # --------------------------------------------------
     # Загрузка и выбор чата
@@ -81,6 +71,8 @@ class ConversationController:
         self.message_view.set_messages(chat["messages"])
 
         self.history_controller.update_selection()
+        if self.on_chat_opened is not None:
+            self.on_chat_opened()
 
     def on_chat_selected(self, current, previous):
 

@@ -62,6 +62,19 @@ def build_stylesheet(theme="dark", font_size=14):
         border-right: 1px solid {colors["border"]};
     }}
 
+    QWidget#HomePage {{
+        background-color: {colors["window"]};
+    }}
+
+    QLabel#HomeTitle {{
+        font-size: {font_size + 10}pt;
+        font-weight: 600;
+    }}
+
+    QLabel#HomeDescription {{
+        color: {colors["muted"]};
+    }}
+
     QWidget#ChatPanel {{
         background-color: {colors["window"]};
     }}
