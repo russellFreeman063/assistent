@@ -10,6 +10,7 @@ DEFAULT_SETTINGS = {
     "theme": "dark",
     "thinking_enabled": True,
     "font_size": 14,
+    "sidebar_collapsed": False,
 }
 
 

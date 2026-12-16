@@ -109,6 +109,8 @@ class AssistantWindow(QMainWindow):
         main_layout.setSpacing(0)
 
         splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.main_splitter = splitter
+        self._expanded_sidebar_width = 290
         splitter.setHandleWidth(5)
         splitter.setChildrenCollapsible(False)
 
@@ -116,11 +118,12 @@ class AssistantWindow(QMainWindow):
         # Боковая панель
         # --------------------------------------------------
 
-        self.left_sidebar = LeftSidebar(parent=self)
-
-        # Сохраняем доступ к элементам для существующих контроллеров.
-        self.nav_rail = self.left_sidebar.nav_rail
-        self.history_panel = self.left_sidebar.history_panel
+        self.left_sidebar = LeftSidebar(
+            parent=self,
+            collapsed=bool(
+                self.settings_service.get("sidebar_collapsed")
+            ),
+        )
 
         self.history_nav_button = self.left_sidebar.history_nav_button
         self.search_nav_button = self.left_sidebar.search_nav_button
@@ -207,9 +210,26 @@ class AssistantWindow(QMainWindow):
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 1)
 
-        splitter.setSizes([332, 768])
+        initial_sidebar_width = (
+            self.left_sidebar.COLLAPSED_WIDTH
+            if self.left_sidebar.is_collapsed
+            else self._expanded_sidebar_width
+        )
+
+        splitter.setSizes([
+            initial_sidebar_width,
+            1100 - initial_sidebar_width,
+        ])
 
         main_layout.addWidget(splitter)
+
+        self.left_sidebar.collapsed_changed.connect(
+            self.on_sidebar_collapsed_changed
+        )
+
+        splitter.splitterMoved.connect(
+            self.on_sidebar_splitter_moved
+        )
 
         # Контроллер настроек
         self.settings_controller = SettingsController(
@@ -541,3 +561,44 @@ class AssistantWindow(QMainWindow):
                 bool(self.settings_service.get("thinking_enabled"))
             )
             self.thinking_checkbox.blockSignals(False)
+
+    def on_sidebar_splitter_moved(self, position, index):
+
+        if not self.left_sidebar.is_collapsed:
+            self._expanded_sidebar_width = max(
+                position,
+                self.left_sidebar.EXPANDED_MIN_WIDTH,
+            )
+
+
+    def on_sidebar_collapsed_changed(self, collapsed):
+
+        sizes = self.main_splitter.sizes()
+        total_width = max(sum(sizes), self.width())
+
+        if collapsed:
+            sidebar_width = self.left_sidebar.COLLAPSED_WIDTH
+        else:
+            sidebar_width = max(
+                self._expanded_sidebar_width,
+                self.left_sidebar.EXPANDED_MIN_WIDTH,
+            )
+
+        self.main_splitter.setSizes([
+            sidebar_width,
+            max(1, total_width - sidebar_width),
+        ])
+
+        try:
+            self.settings_service.update_settings({
+                "sidebar_collapsed": collapsed,
+            })
+
+        except Exception as exc:
+            logger.exception(
+                "Не удалось сохранить состояние боковой панели"
+            )
+
+            self.statusBar().showMessage(
+                f"Не удалось сохранить состояние панели: {exc}"
+            )

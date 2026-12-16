@@ -52,14 +52,46 @@ def build_stylesheet(theme="dark", font_size=14):
         background-color: {colors["window"]};
     }}
 
-    QWidget#NavigationRail {{
-        background-color: {colors["window"]};
+    QWidget#LeftSidebar {{
+        background-color: {colors["sidebar"]};
         border-right: 1px solid {colors["border"]};
     }}
 
-    QWidget#HistoryPanel {{
-        background-color: {colors["sidebar"]};
-        border-right: 1px solid {colors["border"]};
+    QWidget#SidebarHeader {{
+        background-color: transparent;
+    }}
+
+    QLabel#SidebarBrand {{
+        font-size: {font_size + 2}pt;
+        font-weight: 600;
+    }}
+
+    QLabel#SidebarSectionTitle {{
+        color: {colors["muted"]};
+        font-size: 9pt;
+        font-weight: 600;
+        padding: 5px 3px;
+    }}
+
+    QFrame#SidebarDivider {{
+        color: {colors["border"]};
+        background-color: {colors["border"]};
+        max-height: 1px;
+        border: none;
+    }}
+
+    QPushButton#SidebarCollapseButton {{
+        background-color: transparent;
+        color: {colors["muted"]};
+        border: none;
+        border-radius: 7px;
+        font-size: 19pt;
+        padding: 0;
+    }}
+
+    QPushButton#SidebarCollapseButton:hover {{
+        background-color: {colors["button"]};
+        color: {colors["text"]};
     }}
 
     QWidget#HomePage {{
@@ -185,8 +217,10 @@ def build_stylesheet(theme="dark", font_size=14):
     QPushButton#NavigationButton {{
         background-color: transparent;
         border-radius: 7px;
-        padding: 7px 2px;
-        min-height: 48px;
+        border-left: 3px solid transparent;
+        padding: 9px 12px;
+        min-height: 38px;
+        text-align: left;
     }}
 
     QPushButton#NavigationButton:hover {{
@@ -198,19 +232,48 @@ def build_stylesheet(theme="dark", font_size=14):
         border-left: 3px solid {colors["accent"]};
     }}
 
+    QPushButton#NavigationButton[collapsed="true"] {{
+        text-align: center;
+        padding: 8px 0;
+        min-height: 44px;
+    }}
+
     QPushButton#NewChatButton {{
         background-color: {colors["accent"]};
         color: white;
         font-weight: 600;
-        padding: 9px;
+        padding: 10px 12px;
+        min-height: 40px;
+        text-align: left;
     }}
 
     QPushButton#NewChatButton:hover {{
         background-color: #4752c4;
     }}
 
+    QPushButton#NewChatButton[collapsed="true"] {{
+        text-align: center;
+        padding: 8px 0;
+        min-height: 44px;
+    }}
+
     QPushButton#RestoreButton {{
-        padding: 9px;
+        text-align: left;
+        padding: 9px 12px;
+        min-height: 38px;
+    }}
+
+    QPushButton#RestoreButton[collapsed="true"] {{
+        text-align: center;
+        padding: 8px 0;
+        min-height: 44px;
+    }}
+
+    QListWidget#ChatHistoryList {{
+        background-color: transparent;
+        border: none;
+        outline: none;
+        padding: 2px;
     }}
 
     QPushButton#ChatTitleButton {{
