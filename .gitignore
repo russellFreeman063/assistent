@@ -10,3 +10,4 @@ logs/
 data/history.json
 config/settings.json
 config/engines.json
+config/ui_preferences.json

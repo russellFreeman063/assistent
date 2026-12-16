@@ -28,6 +28,7 @@ from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.controllers.message_controller import MessageController
 from ui.dialogs.message_dialogs import MessageDialogs
 from ui.dialogs.search_dialog import SearchDialog
+from ui.preferences.preferences_store import UIPreferencesStore
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -55,6 +56,10 @@ class AssistantWindow(QMainWindow):
         # Состояние интерфейса
         self.current_chat_id = None
         self.settings_service = context.settings_service
+
+        self.ui_preferences_store = UIPreferencesStore(
+            legacy_store=self.settings_service.store
+        )
 
         self.application_controller = ApplicationController(
             assistant_service=self.assistant_service,
@@ -119,14 +124,9 @@ class AssistantWindow(QMainWindow):
         # Боковая панель
         # --------------------------------------------------
 
-        sidebar_collapsed = self.settings_service.get(
+        sidebar_collapsed = self.ui_preferences_store.get(
             "sidebar_collapsed"
         )
-
-        if sidebar_collapsed is None:
-            sidebar_collapsed = (
-                DEFAULT_UI_PREFERENCES["sidebar_collapsed"]
-            )
 
         self.left_sidebar = LeftSidebar(
             parent=self,
@@ -197,6 +197,7 @@ class AssistantWindow(QMainWindow):
             llm_default_configurations=(
                 context.engine_configuration_service.get_default_llm_configurations()
             ),
+            ui_preferences=self.ui_preferences_store,
             parent=self,
         )
 
@@ -247,6 +248,7 @@ class AssistantWindow(QMainWindow):
             engine_configuration_service=context.engine_configuration_service,
             hotkey_controller=self.hotkey_controller,
             message_view=self.messages,
+            ui_preferences_store=self.ui_preferences_store,
             status_bar=self.statusBar(),
         )
 
@@ -598,7 +600,7 @@ class AssistantWindow(QMainWindow):
         ])
 
         try:
-            self.settings_service.update_settings({
+            self.ui_preferences_store.update_preferences({
                 "sidebar_collapsed": collapsed,
             })
 

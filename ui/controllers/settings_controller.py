@@ -21,6 +21,7 @@ class SettingsController:
         engine_configuration_service,
         hotkey_controller,
         message_view,
+        ui_preferences_store,
         status_bar,
     ):
         self.settings_page = settings_page
@@ -29,6 +30,7 @@ class SettingsController:
         self.engine_configuration_service = engine_configuration_service
         self.hotkey_controller = hotkey_controller
         self.message_view = message_view
+        self.ui_preferences_store = ui_preferences_store
         self.status_bar = status_bar
 
         self.settings_page.save_requested.connect(
@@ -54,18 +56,43 @@ class SettingsController:
             cancel_hotkey,
             sounds_enabled,
             diagnostics_enabled,
-            theme,
-            font_size,
         ) = self.settings_page.get_values()
+
+        ui_preferences = (
+            self.settings_page.get_ui_preferences()
+        )
+
+        theme = ui_preferences["theme"]
+        font_size = ui_preferences["font_size"]
 
         llm_configuration = (
             self.settings_page.get_llm_configuration()
         )
 
+        # Старые значения для возможного отката.
         old_hotkey = self.settings_service.get("hotkey")
         old_cancel_hotkey = self.settings_service.get("cancel_hotkey")
 
-        # Сначала применяем новые горячие клавиши.
+        application_settings = {
+            "hotkey": hotkey,
+            "cancel_hotkey": cancel_hotkey,
+            "sounds_enabled": sounds_enabled,
+            "diagnostics_enabled": diagnostics_enabled,
+        }
+
+        old_application_settings = {
+            key: self.settings_service.get(key)
+            for key in application_settings
+        }
+
+        old_llm_configuration = (
+            self.engine_configuration_service.get_llm_configuration()
+        )
+
+        application_settings_updated = False
+        llm_updated = False
+
+        # Сначала применяем горячие клавиши.
         try:
             self.hotkey_controller.update_hotkeys(
                 primary_hotkey=hotkey,
@@ -84,14 +111,9 @@ class SettingsController:
 
             return
 
-        # Сохраняем настройки приложения и LLM.
-        old_llm_configuration = (
-            self.engine_configuration_service.get_llm_configuration()
-        )
-
-        llm_updated = False
-
         try:
+
+            # Обновляем конфигурацию LLM.
             updated_llm_configuration = (
                 self.engine_configuration_service.update_llm_configuration(
                     **llm_configuration
@@ -100,14 +122,17 @@ class SettingsController:
 
             llm_updated = True
 
-            self.settings_service.update_settings({
-                "hotkey": hotkey,
-                "cancel_hotkey": cancel_hotkey,
-                "sounds_enabled": sounds_enabled,
-                "diagnostics_enabled": diagnostics_enabled,
-                "theme": theme,
-                "font_size": font_size,
-            })
+            # Сохраняем настройки логики приложения.
+            self.settings_service.update_settings(
+                application_settings
+            )
+
+            application_settings_updated = True
+
+            # Отдельно сохраняем визуальные предпочтения.
+            self.ui_preferences_store.update_preferences(
+                ui_preferences
+            )
 
         except Exception as exc:
 
@@ -115,7 +140,19 @@ class SettingsController:
                 "Не удалось сохранить настройки"
             )
 
-            # При ошибке второго сохранения возвращаем старую конфигурацию LLM.
+            # Восстанавливаем настройки приложения.
+            if application_settings_updated:
+                try:
+                    self.settings_service.update_settings(
+                        old_application_settings
+                    )
+
+                except Exception:
+                    logger.exception(
+                        "Не удалось восстановить настройки приложения"
+                    )
+
+            # Восстанавливаем конфигурацию LLM.
             if llm_updated:
                 try:
                     old_provider = old_llm_configuration["provider"]
@@ -172,10 +209,10 @@ class SettingsController:
         app = QApplication.instance()
 
         if theme is None:
-            theme = DEFAULT_UI_PREFERENCES["theme"]
+            theme = self.ui_preferences_store.get("theme")
 
         if font_size is None:
-            font_size = DEFAULT_UI_PREFERENCES["font_size"]
+            font_size = self.ui_preferences_store.get("font_size")
 
         if theme not in ("dark", "light"):
             theme = "dark"

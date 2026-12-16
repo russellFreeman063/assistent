@@ -22,7 +22,7 @@ class SettingsStore:
 
         self.config_dir.mkdir(parents=True, exist_ok=True)
 
-        self.settings = DEFAULT_SETTINGS.copy()
+        self.settings = DEFAULT_APPLICATION_SETTINGS.copy()
 
         self.load()
 
@@ -38,7 +38,7 @@ class SettingsStore:
             if not isinstance(data, dict):
                 raise ValueError("Неверный формат настроек.")
 
-            self.settings = DEFAULT_SETTINGS.copy()
+            self.settings = DEFAULT_APPLICATION_SETTINGS.copy()
             self.settings.update(data)
 
         except (json.JSONDecodeError, ValueError) as exc:

@@ -89,3 +89,31 @@ class JsonSettingsStore:
 
     def set(self, key, value):
         self.update({key: value})
+
+    def remove(self, keys):
+
+        if isinstance(keys, str):
+            keys = (keys,)
+
+        previous_settings = copy.deepcopy(self.settings)
+
+        removed = {
+            key: self.settings[key]
+            for key in keys
+            if key in self.settings
+        }
+
+        if not removed:
+            return {}
+
+        for key in removed:
+            self.settings.pop(key)
+
+        try:
+            self.save()
+
+        except Exception:
+            self.settings = previous_settings
+            raise
+
+        return removed

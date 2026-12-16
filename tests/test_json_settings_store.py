@@ -123,6 +123,53 @@ class JsonSettingsStoreTests(unittest.TestCase):
                 {"enabled": True},
             )
 
+    def test_remove_persists_removed_keys(self):
+
+        defaults = {
+            "hotkey": "Ctrl+Space",
+        }
+
+        store = JsonSettingsStore(
+            self.file_path,
+            defaults,
+        )
+
+        # Имитируем старую настройку, которая не входит в defaults.
+        store.update({
+            "theme": "dark",
+        })
+
+        removed = store.remove(["theme"])
+
+        self.assertEqual(removed, {"theme": "dark"})
+        self.assertIsNone(store.get("theme"))
+
+        restored = JsonSettingsStore(
+            self.file_path,
+            defaults,
+        )
+
+        self.assertIsNone(restored.get("theme"))
+        self.assertEqual(restored.get("hotkey"), "Ctrl+Space")
+
+
+    def test_remove_restores_values_after_save_error(self):
+
+        store = JsonSettingsStore(
+            self.file_path,
+            {"theme": "dark"},
+        )
+
+        with patch.object(
+            store,
+            "save",
+            side_effect=OSError("Тестовая ошибка"),
+        ):
+            with self.assertRaises(OSError):
+                store.remove(["theme"])
+
+        self.assertEqual(store.get("theme"), "dark")
+
 
 if __name__ == "__main__":
     unittest.main()

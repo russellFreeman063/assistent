@@ -55,6 +55,7 @@ class SettingsPage(QWidget):
     def __init__(
         self,
         settings,
+        ui_preferences,
         llm_configuration,
         llm_default_configurations,
         parent=None,
@@ -71,7 +72,10 @@ class SettingsPage(QWidget):
         self.tabs = QTabWidget()
         layout.addWidget(self.tabs)
 
-        self._build_general_tab(settings)
+        self._build_general_tab(
+            settings,
+            ui_preferences,
+        )
         self._build_llm_tab(llm_configuration)
 
         buttons = QHBoxLayout()
@@ -105,7 +109,7 @@ class SettingsPage(QWidget):
     # Общие настройки
     # --------------------------------------------------
 
-    def _build_general_tab(self, settings):
+    def _build_general_tab(self, settings, ui_preferences):
 
         page = QWidget()
         layout = QVBoxLayout(page)
@@ -120,9 +124,10 @@ class SettingsPage(QWidget):
         self.theme_combo.addItem("Светлая", "light")
 
         theme = (
-            settings.get("theme")
+            ui_preferences.get("theme")
             or DEFAULT_UI_PREFERENCES["theme"]
         )
+
         theme_index = self.theme_combo.findData(theme)
 
         if theme_index >= 0:
@@ -135,7 +140,7 @@ class SettingsPage(QWidget):
         self.font_size_spin = QSpinBox()
         self.font_size_spin.setRange(11, 22)
 
-        font_size = settings.get("font_size")
+        font_size = ui_preferences.get("font_size")
 
         self.font_size_spin.setValue(
             self._to_int(
@@ -468,9 +473,14 @@ class SettingsPage(QWidget):
             self.cancel_hotkey_input.text(),
             self.sound_checkbox.isChecked(),
             self.diagnostics_checkbox.isChecked(),
-            self.theme_combo.currentData(),
-            self.font_size_spin.value(),
         )
+
+
+    def get_ui_preferences(self):
+        return {
+            "theme": self.theme_combo.currentData(),
+            "font_size": self.font_size_spin.value(),
+        }
 
     def get_llm_configuration(self):
 
