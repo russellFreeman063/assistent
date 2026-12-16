@@ -22,6 +22,7 @@ from ui.controllers.chat_management_controller import ChatManagementController
 from ui.pages.home_page import HomePage
 from ui.pages.chat_page import ChatPage
 from ui.pages.settings_page import SettingsPage
+from ui.preferences.defaults import DEFAULT_UI_PREFERENCES
 from ui.widgets.sidebar.left_sidebar import LeftSidebar
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.controllers.message_controller import MessageController
@@ -118,11 +119,18 @@ class AssistantWindow(QMainWindow):
         # Боковая панель
         # --------------------------------------------------
 
+        sidebar_collapsed = self.settings_service.get(
+            "sidebar_collapsed"
+        )
+
+        if sidebar_collapsed is None:
+            sidebar_collapsed = (
+                DEFAULT_UI_PREFERENCES["sidebar_collapsed"]
+            )
+
         self.left_sidebar = LeftSidebar(
             parent=self,
-            collapsed=bool(
-                self.settings_service.get("sidebar_collapsed")
-            ),
+            collapsed=bool(sidebar_collapsed),
         )
 
         self.history_nav_button = self.left_sidebar.history_nav_button

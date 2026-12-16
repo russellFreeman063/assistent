@@ -2,15 +2,12 @@ import json
 from pathlib import Path
 
 
-DEFAULT_SETTINGS = {
+DEFAULT_APPLICATION_SETTINGS = {
     "hotkey": "Ctrl+Shift+Space",
     "cancel_hotkey": "Ctrl+Shift+X",
     "sounds_enabled": True,
     "diagnostics_enabled": False,
-    "theme": "dark",
     "thinking_enabled": True,
-    "font_size": 14,
-    "sidebar_collapsed": False,
 }
 
 

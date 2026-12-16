@@ -18,6 +18,9 @@ from PySide6.QtWidgets import (
 )
 
 
+from ui.preferences.defaults import DEFAULT_UI_PREFERENCES
+
+
 class HotkeyInput(QLineEdit):
 
     def __init__(self, parent=None):
@@ -116,7 +119,10 @@ class SettingsPage(QWidget):
         self.theme_combo.addItem("Тёмная", "dark")
         self.theme_combo.addItem("Светлая", "light")
 
-        theme = settings.get("theme") or "dark"
+        theme = (
+            settings.get("theme")
+            or DEFAULT_UI_PREFERENCES["theme"]
+        )
         theme_index = self.theme_combo.findData(theme)
 
         if theme_index >= 0:
@@ -132,7 +138,10 @@ class SettingsPage(QWidget):
         font_size = settings.get("font_size")
 
         self.font_size_spin.setValue(
-            self._to_int(font_size, 14)
+            self._to_int(
+                font_size,
+                DEFAULT_UI_PREFERENCES["font_size"],
+            )
         )
 
         layout.addWidget(self.font_size_spin)

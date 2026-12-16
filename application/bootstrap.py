@@ -1,5 +1,6 @@
 import logging
 from dataclasses import dataclass
+from pathlib import Path
 
 from application.factories.asr_factory import ASRFactory
 from application.factories.llm_provider_factory import LLMProviderFactory
@@ -22,8 +23,9 @@ from infrastructure.backups.json_chat_backup_codec import JsonChatBackupCodec
 
 from core.llm import LLMEngine
 from core.llm.title_generator import LLMTitleGenerator
-from core.settings import SettingsStore
 from core.speech.engine import SpeechEngine
+from core.settings import DEFAULT_APPLICATION_SETTINGS
+from infrastructure.storage.json_settings_store import JsonSettingsStore
 
 
 logger = logging.getLogger("voice_assistant")
@@ -46,7 +48,12 @@ def create_application_context() -> ApplicationContext:
     """Создаёт и связывает основные зависимости приложения."""
 
     # Настройки и журналирование
-    settings_store = SettingsStore()
+    project_dir = Path(__file__).resolve().parents[1]
+
+    settings_store = JsonSettingsStore(
+        file_path=project_dir / "config" / "settings.json",
+        defaults=DEFAULT_APPLICATION_SETTINGS,
+    )
 
     settings_service = SettingsService(
         store=settings_store

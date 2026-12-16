@@ -4,6 +4,7 @@ from PySide6.QtGui import QColor, QPalette, QFont
 from PySide6.QtWidgets import QApplication
 
 from ui.theme import build_stylesheet
+from ui.preferences.defaults import DEFAULT_UI_PREFERENCES
 
 
 logger = logging.getLogger("voice_assistant.settings_controller")
@@ -171,10 +172,10 @@ class SettingsController:
         app = QApplication.instance()
 
         if theme is None:
-            theme = self.settings_service.get("theme")
+            theme = DEFAULT_UI_PREFERENCES["theme"]
 
         if font_size is None:
-            font_size = self.settings_service.get("font_size")
+            font_size = DEFAULT_UI_PREFERENCES["font_size"]
 
         if theme not in ("dark", "light"):
             theme = "dark"
