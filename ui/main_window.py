@@ -5,15 +5,9 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
     QHBoxLayout,
-    QLabel,
-    QListWidget,
-    QListWidgetItem,
     QMainWindow,
-    QPushButton,
     QSplitter,
-    QVBoxLayout,
     QWidget,
-    QLineEdit,
 )
 
 from ui.controllers.chat_history_controller import ChatHistoryController
@@ -25,6 +19,7 @@ from ui.controllers.generation_controller import GenerationController
 from ui.controllers.conversation_controller import ConversationController
 from ui.controllers.chat_management_controller import ChatManagementController
 from ui.pages.chat_page import ChatPage
+from ui.widgets.sidebar.left_sidebar import LeftSidebar
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.controllers.message_controller import MessageController
 from ui.dialogs.message_dialogs import MessageDialogs
@@ -113,76 +108,23 @@ class AssistantWindow(QMainWindow):
         splitter.setChildrenCollapsible(False)
 
         # --------------------------------------------------
-        # Узкая панель навигации
+        # Боковая панель
         # --------------------------------------------------
 
-        self.nav_rail = QWidget()
-        self.nav_rail.setObjectName("NavigationRail")
-        self.nav_rail.setMinimumWidth(72)
-        self.nav_rail.setMaximumWidth(72)
+        self.left_sidebar = LeftSidebar(parent=self)
 
-        nav_layout = QVBoxLayout(self.nav_rail)
-        nav_layout.setContentsMargins(6, 10, 6, 10)
-        nav_layout.setSpacing(8)
+        # Сохраняем доступ к элементам для существующих контроллеров.
+        self.nav_rail = self.left_sidebar.nav_rail
+        self.history_panel = self.left_sidebar.history_panel
 
-        self.history_nav_button = QPushButton("▤\nЧаты")
-        self.history_nav_button.setObjectName("NavigationButton")
-        self.history_nav_button.setCheckable(True)
-        self.history_nav_button.setChecked(True)
+        self.history_nav_button = self.left_sidebar.history_nav_button
+        self.search_nav_button = self.left_sidebar.search_nav_button
+        self.settings_button = self.left_sidebar.settings_button
 
-        self.search_nav_button = QPushButton("⌕\nПоиск")
-        self.search_nav_button.setObjectName("NavigationButton")
-        self.search_nav_button.setCheckable(True)
-
-        self.settings_button = QPushButton("⚙\nНастройки")
-        self.settings_button.setObjectName("NavigationButton")
-
-        nav_layout.addWidget(self.history_nav_button)
-        nav_layout.addWidget(self.search_nav_button)
-        nav_layout.addStretch()
-        nav_layout.addWidget(self.settings_button)
-
-        # --------------------------------------------------
-        # Панель истории чатов
-        # --------------------------------------------------
-
-        self.history_panel = QWidget()
-        self.history_panel.setObjectName("HistoryPanel")
-        self.history_panel.setMinimumWidth(180)
-
-        sidebar_layout = QVBoxLayout(self.history_panel)
-        sidebar_layout.setContentsMargins(12, 12, 12, 12)
-        sidebar_layout.setSpacing(9)
-
-        sidebar_title = QLabel("История чатов")
-        sidebar_title.setObjectName("SidebarTitle")
-        sidebar_layout.addWidget(sidebar_title)
-
-        self.new_chat_button = QPushButton("＋ Новый чат")
-        self.new_chat_button.setObjectName("NewChatButton")
-        sidebar_layout.addWidget(self.new_chat_button)
-
-        self.search_input = QLineEdit()
-        self.search_input.setObjectName("SearchInput")
-        self.search_input.setPlaceholderText(
-            "Поиск по чатам и сообщениям..."
-        )
-        self.search_input.hide()
-
-        sidebar_layout.addWidget(self.search_input)
-
-        self.chat_list = QListWidget()
-        self.chat_list.setSpacing(3)
-
-        sidebar_layout.addWidget(self.chat_list, 1)
-
-        self.restore_button = QPushButton("Restore")
-        self.restore_button.setObjectName("RestoreButton")
-        self.restore_button.setToolTip(
-            "Импортировать резервную копию как новый чат"
-        )
-
-        sidebar_layout.addWidget(self.restore_button)
+        self.new_chat_button = self.left_sidebar.new_chat_button
+        self.search_input = self.left_sidebar.search_input
+        self.chat_list = self.left_sidebar.chat_list
+        self.restore_button = self.left_sidebar.restore_button
 
         # --------------------------------------------------
         # Страница чата
@@ -230,15 +172,13 @@ class AssistantWindow(QMainWindow):
         # Общий разделитель
         # --------------------------------------------------
 
-        splitter.addWidget(self.nav_rail)
-        splitter.addWidget(self.history_panel)
+        splitter.addWidget(self.left_sidebar)
         splitter.addWidget(self.chat_page)
 
         splitter.setStretchFactor(0, 0)
-        splitter.setStretchFactor(1, 0)
-        splitter.setStretchFactor(2, 1)
+        splitter.setStretchFactor(1, 1)
 
-        splitter.setSizes([72, 260, 768])
+        splitter.setSizes([332, 768])
 
         main_layout.addWidget(splitter)
 
