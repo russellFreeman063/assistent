@@ -4,7 +4,6 @@ import logging
 from PySide6.QtCore import Qt
 from PySide6.QtWidgets import (
     QApplication,
-    QCheckBox,
     QHBoxLayout,
     QLabel,
     QListWidget,
@@ -25,8 +24,8 @@ from ui.controllers.voice_controller import VoiceController
 from ui.controllers.generation_controller import GenerationController
 from ui.controllers.conversation_controller import ConversationController
 from ui.controllers.chat_management_controller import ChatManagementController
+from ui.pages.chat_page import ChatPage
 from ui.dialogs.chat_dialogs import ChatDialogs
-from ui.widgets.message_components import MessageListView
 from ui.controllers.message_controller import MessageController
 from ui.dialogs.message_dialogs import MessageDialogs
 
@@ -186,86 +185,35 @@ class AssistantWindow(QMainWindow):
         sidebar_layout.addWidget(self.restore_button)
 
         # --------------------------------------------------
-        # Основная область чата
+        # Страница чата
         # --------------------------------------------------
 
-        chat_panel = QWidget()
-        chat_panel.setObjectName("ChatPanel")
-
-        chat_layout = QVBoxLayout(chat_panel)
-        chat_layout.setContentsMargins(0, 0, 0, 0)
-        chat_layout.setSpacing(0)
-
-        # Заголовок текущего чата
-
-        chat_header = QWidget()
-        chat_header.setObjectName("ChatHeader")
-
-        header_layout = QHBoxLayout(chat_header)
-        header_layout.setContentsMargins(10, 4, 10, 4)
-
-        header_layout.addStretch()
-
-        self.chat_title_button = QPushButton("Новый чат")
-        self.chat_title_button.setObjectName("ChatTitleButton")
-        self.chat_title_button.setFlat(True)
-        self.chat_title_button.setToolTip(
-            "Нажмите, чтобы изменить название чата"
+        self.chat_page = ChatPage(
+            thinking_enabled=bool(
+                self.settings_service.get("thinking_enabled")
+            ),
+            parent=self,
         )
 
-        header_layout.addWidget(self.chat_title_button)
+        # Сохраняем существующие обращения к элементам интерфейса.
+        # Благодаря этому контроллеры менять не требуется.
 
-        header_layout.addStretch()
+        self.chat_title_button = self.chat_page.chat_title_button
+        self.messages = self.chat_page.messages
 
-        chat_layout.addWidget(chat_header)
+        self.input_field = self.chat_page.input_field
+        self.thinking_checkbox = self.chat_page.thinking_checkbox
+        self.send_button = self.chat_page.send_button
 
-        # Окно сообщений
-
-        self.messages = MessageListView()
-        self.messages.setObjectName("MessagesView")
-
-        chat_layout.addWidget(self.messages, 1)
-
-        # Поле ввода
-
-        input_layout = QHBoxLayout()
-        input_layout.setContentsMargins(10, 8, 10, 8)
-
-        self.input_field = QLineEdit()
-        self.input_field.setPlaceholderText(
-            "Введите сообщение..."
-        )
-
-        input_layout.addWidget(self.input_field)
-
-        self.thinking_checkbox = QCheckBox("Thinking")
-        self.thinking_checkbox.setChecked(
-            bool(self.settings_service.get("thinking_enabled"))
-        )
+        self.record_button = self.chat_page.record_button
+        self.cancel_button = self.chat_page.cancel_button
+        self.skip_button = self.chat_page.skip_button
 
         self.thinking_checkbox.toggled.connect(
             self.on_thinking_toggled
         )
 
-        self.thinking_checkbox.setToolTip(
-            "Включает или отключает режим рассуждений модели."
-        )
-
-        input_layout.addWidget(self.thinking_checkbox)
-
-        self.send_button = QPushButton("Отправить")
-        input_layout.addWidget(self.send_button)
-
-        chat_layout.addLayout(input_layout)
-
-        # Голосовое управление
-
-        voice_layout = QHBoxLayout()
-        voice_layout.setContentsMargins(10, 0, 10, 10)
-
-        self.record_button = QPushButton("🎙 Начать запись")
-        self.cancel_button = QPushButton("Отменить запись")
-        self.skip_button = QPushButton("Пропустить ответ")
+        # Голосовой контроллер
 
         self.voice_controller = VoiceController(
             recording_service=self.recording_service,
@@ -278,19 +226,13 @@ class AssistantWindow(QMainWindow):
             parent=self,
         )
 
-        voice_layout.addWidget(self.record_button)
-        voice_layout.addWidget(self.cancel_button)
-        voice_layout.addWidget(self.skip_button)
-
-        chat_layout.addLayout(voice_layout)
-
         # --------------------------------------------------
         # Общий разделитель
         # --------------------------------------------------
 
         splitter.addWidget(self.nav_rail)
         splitter.addWidget(self.history_panel)
-        splitter.addWidget(chat_panel)
+        splitter.addWidget(self.chat_page)
 
         splitter.setStretchFactor(0, 0)
         splitter.setStretchFactor(1, 0)
