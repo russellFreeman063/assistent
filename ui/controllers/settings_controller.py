@@ -1,10 +1,7 @@
 import logging
 
-from PySide6.QtGui import QColor, QPalette, QFont
-from PySide6.QtWidgets import QApplication
 
-from ui.theme import build_stylesheet
-from ui.preferences.defaults import DEFAULT_UI_PREFERENCES
+from ui.theme import ThemeManager, FontManager
 
 
 logger = logging.getLogger("voice_assistant.settings_controller")
@@ -30,6 +27,8 @@ class SettingsController:
         self.engine_configuration_service = engine_configuration_service
         self.hotkey_controller = hotkey_controller
         self.message_view = message_view
+        self.theme_manager = ThemeManager()
+        self.font_manager = FontManager()
         self.ui_preferences_store = ui_preferences_store
         self.status_bar = status_bar
 
@@ -206,114 +205,22 @@ class SettingsController:
 
     def apply_theme(self, theme=None, font_size=None):
 
-        app = QApplication.instance()
-
         if theme is None:
             theme = self.ui_preferences_store.get("theme")
 
         if font_size is None:
             font_size = self.ui_preferences_store.get("font_size")
 
-        if theme not in ("dark", "light"):
-            theme = "dark"
+        theme = self.theme_manager.normalize_theme(theme)
+        font_size = self.font_manager.normalize_size(font_size)
 
-        try:
-            font_size = int(font_size)
-        except (TypeError, ValueError):
-            font_size = 14
-
-        font_size = max(11, min(font_size, 22))
-
-        if theme == "dark":
-            colors = {
-                "window": "#1e1f22",
-                "panel": "#313338",
-                "input": "#383a40",
-                "button": "#404249",
-                "text": "#f2f3f5",
-                "muted": "#b5bac1",
-                "accent": "#5865f2",
-            }
-        else:
-            colors = {
-                "window": "#f5f6f8",
-                "panel": "#ffffff",
-                "input": "#ffffff",
-                "button": "#e3e5e8",
-                "text": "#25272c",
-                "muted": "#626a73",
-                "accent": "#5865f2",
-            }
-
-        palette = QPalette()
-
-        palette.setColor(
-            QPalette.ColorRole.Window,
-            QColor(colors["window"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.WindowText,
-            QColor(colors["text"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.Base,
-            QColor(colors["input"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.AlternateBase,
-            QColor(colors["panel"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.Text,
-            QColor(colors["text"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.Button,
-            QColor(colors["button"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.ButtonText,
-            QColor(colors["text"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.Highlight,
-            QColor(colors["accent"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.HighlightedText,
-            QColor("#ffffff")
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.ToolTipBase,
-            QColor(colors["panel"])
-        )
-
-        palette.setColor(
-            QPalette.ColorRole.ToolTipText,
-            QColor(colors["text"])
-        )
-
-        app.setStyle("Fusion")
-        app.setPalette(palette)
-
-        stylesheet = build_stylesheet(
+        self.theme_manager.apply(
             theme=theme,
             font_size=font_size,
+            font_family=self.font_manager.family,
         )
 
-        app.setStyleSheet(stylesheet)
-
-        font = QFont("Segoe UI")
-        font.setPointSize(font_size)
-
-        app.setFont(font)
-        self.message_view.setFont(font)
+        self.font_manager.apply(
+            font_size,
+            message_view=self.message_view,
+        )

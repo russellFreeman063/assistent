@@ -1,0 +1,18 @@
+{
+    "window": "#1e1f22",
+    "sidebar": "#2b2d31",
+    "panel": "#313338",
+    "input": "#383a40",
+    "button": "#404249",
+    "button_hover": "#4b4d55",
+    "selected": "#404b78",
+    "accent": "#5865f2",
+    "accent_hover": "#4752c4",
+    "text": "#f2f3f5",
+    "muted": "#b5bac1",
+    "border": "#3f4147",
+    "assistant_bubble": "#2b3038",
+    "user_bubble": "#304d70",
+    "assistant_bubble_border": "#454b55",
+    "user_bubble_border": "#45678f"
+}
