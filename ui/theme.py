@@ -75,6 +75,84 @@ def build_stylesheet(theme="dark", font_size=14):
         color: {colors["muted"]};
     }}
 
+    QWidget#SearchOverlay {{
+        background-color: rgba(0, 0, 0, 155);
+    }}
+
+    QFrame#SearchDialogCard {{
+        background-color: COLORS_PANEL;
+        border: 1px solid COLORS_BORDER;
+        border-radius: 15px;
+    }}
+
+    QWidget#SearchHeader {{
+        background-color: transparent;
+    }}
+
+    QLabel#SearchTitle {{
+        font-size: TITLE_SIZE;
+        font-weight: 600;
+    }}
+
+    QPushButton#SearchCloseButton {{
+        background-color: transparent;
+        color: {colors["muted"]};
+        border: none;
+        border-radius: 8px;
+        font-size: 19pt;
+        font-weight: 400;
+        padding: 0px;
+        min-width: 36px;
+        max-width: 36px;
+        min-height: 36px;
+        max-height: 36px;
+    }}
+
+    QPushButton#SearchCloseButton:hover {{
+        background-color: {colors["button"]};
+        color: {colors["text"]};
+    }}
+
+    QLabel#SearchSectionLabel {{
+        color: COLORS_MUTED;
+        font-size: 9pt;
+        font-weight: 600;
+    }}
+
+    QLineEdit#SearchQueryInput {{
+        min-height: 24px;
+        padding: 10px 12px;
+        border-radius: 8px;
+    }}
+
+    QListWidget#SearchResults {{
+        background-color: COLORS_INPUT;
+        border: 1px solid COLORS_BORDER;
+        border-radius: 8px;
+        padding: 5px;
+    }}
+
+    QListWidget#SearchResults::item {{
+        padding: 10px 12px;
+        border-radius: 6px;
+    }}
+
+    QListWidget#SearchResults::item:selected {{
+        background-color: COLORS_SELECTED;
+        color: COLORS_TEXT;
+    }}
+
+    QPushButton#SearchOpenButton {{
+        background-color: COLORS_ACCENT;
+        color: white;
+        font-weight: 600;
+        padding: 9px 18px;
+    }}
+
+    QPushButton#SearchOpenButton:hover {{
+        background-color: #4752c4;
+    }}
+
     QWidget#ChatPanel {{
         background-color: {colors["window"]};
     }}

@@ -2,7 +2,6 @@ from PySide6.QtWidgets import (
     QHBoxLayout,
     QLabel,
     QListWidget,
-    QLineEdit,
     QPushButton,
     QVBoxLayout,
     QWidget,
@@ -32,6 +31,12 @@ class LeftSidebar(QWidget):
         nav_layout = QVBoxLayout(self.nav_rail)
         nav_layout.setContentsMargins(6, 10, 6, 10)
         nav_layout.setSpacing(8)
+
+        self.home_button = QPushButton("⌂\nГлавная")
+        self.home_button.setObjectName("NavigationButton")
+        self.home_button.setToolTip("Главная страница")
+
+        nav_layout.addWidget(self.home_button)
 
         self.history_nav_button = QPushButton("▤\nЧаты")
         self.history_nav_button.setObjectName("NavigationButton")
@@ -71,15 +76,6 @@ class LeftSidebar(QWidget):
         self.new_chat_button = QPushButton("＋ Новый чат")
         self.new_chat_button.setObjectName("NewChatButton")
         sidebar_layout.addWidget(self.new_chat_button)
-
-        self.search_input = QLineEdit()
-        self.search_input.setObjectName("SearchInput")
-        self.search_input.setPlaceholderText(
-            "Поиск по чатам и сообщениям..."
-        )
-        self.search_input.hide()
-
-        sidebar_layout.addWidget(self.search_input)
 
         self.chat_list = QListWidget()
         self.chat_list.setSpacing(3)

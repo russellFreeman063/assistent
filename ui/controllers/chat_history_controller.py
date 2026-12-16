@@ -15,23 +15,24 @@ class ChatHistoryController:
         chat_list,
         history_nav_button,
         search_nav_button,
-        search_input,
+        search_dialog,
         current_chat_id_provider,
         on_chat_selected,
         on_chat_menu,
+        on_search_result_selected,
     ):
         self.chat_service = chat_service
 
         self.chat_list = chat_list
         self.history_nav_button = history_nav_button
         self.search_nav_button = search_nav_button
-        self.search_input = search_input
+        self.search_dialog = search_dialog
+        self.on_search_result_selected = on_search_result_selected
 
         self.current_chat_id_provider = current_chat_id_provider
 
         self.on_chat_menu = on_chat_menu
 
-        self.search_mode = False
         self.chat_rows = {}
 
         # Подключение событий списка и навигации.
@@ -44,11 +45,23 @@ class ChatHistoryController:
         )
 
         self.search_nav_button.clicked.connect(
-            self.toggle_search
+            self.open_search_dialog
         )
 
-        self.search_input.textChanged.connect(
+        self.search_dialog.query_input.textChanged.connect(
             self.perform_search
+        )
+
+        self.search_dialog.open_button.clicked.connect(
+            lambda checked=False: self.open_search_result()
+        )
+
+        self.search_dialog.results_list.itemDoubleClicked.connect(
+            self.open_search_result
+        )
+
+        self.search_dialog.closed.connect(
+            lambda: self.search_nav_button.setChecked(False)
         )
 
     # --------------------------------------------------
@@ -145,63 +158,37 @@ class ChatHistoryController:
     # --------------------------------------------------
 
     def refresh_sidebar(self):
-
-        if self.search_mode and self.search_input.text().strip():
-            self.perform_search()
-        else:
-            self.refresh_chat_list()
+        self.refresh_chat_list()
 
     # --------------------------------------------------
     # Переключение истории и поиска
     # --------------------------------------------------
 
     def show_history(self):
-
-        self.search_mode = False
-
-        self.search_input.blockSignals(True)
-        self.search_input.clear()
-        self.search_input.hide()
-        self.search_input.blockSignals(False)
-
         self.history_nav_button.setChecked(True)
         self.search_nav_button.setChecked(False)
-
-        self.refresh_chat_list()
-
-    def toggle_search(self):
-
-        if self.search_mode:
-            self.show_history()
-            return
-
-        self.search_mode = True
-
-        self.search_input.blockSignals(True)
-        self.search_input.clear()
-        self.search_input.show()
-        self.search_input.blockSignals(False)
-
-        self.search_input.setFocus()
-
-        self.history_nav_button.setChecked(False)
-        self.search_nav_button.setChecked(True)
-
         self.refresh_chat_list()
 
     # --------------------------------------------------
     # Поиск
     # --------------------------------------------------
 
-    def perform_search(self):
+    def open_search_dialog(self):
+        self.search_nav_button.setChecked(True)
 
-        if not self.search_mode:
-            return
+        self.search_dialog.query_input.clear()
+        self.search_dialog.results_list.clear()
 
-        query = self.search_input.text().strip()
+        self.search_dialog.open_dialog()
+
+    def perform_search(self, query):
+
+        query = query.strip()
+        results_list = self.search_dialog.results_list
+
+        results_list.clear()
 
         if not query:
-            self.refresh_chat_list()
             return
 
         response = self.chat_service.search_chats(
@@ -212,76 +199,62 @@ class ChatHistoryController:
             offset=0,
         )
 
-        self.chat_list.blockSignals(True)
+        for result in reversed(response["results"]):
 
-        try:
-            # Удаляем ссылки на старые ChatListRow.
-            self.chat_rows.clear()
-            self.chat_list.clear()
+            chat = result["chat"]
 
-            selected_item = None
-            current_chat_id = self.current_chat_id_provider()
+            for match in result["matches"]:
 
-            # Новые чаты отображаются первыми.
-            for result in reversed(response["results"]):
+                if match["field"] == "title":
+                    match_label = "Название"
 
-                chat = result["chat"]
+                elif match["role"] == "user":
+                    match_label = "Вы"
 
-                for match in result["matches"]:
+                else:
+                    match_label = "Ассистент"
 
-                    if match["field"] == "title":
-                        match_label = "Название"
+                item = QListWidgetItem(
+                    f'{chat["title"]}\n'
+                    f'{match_label}: {match["snippet"]}'
+                )
 
-                    elif match["role"] == "user":
-                        match_label = "Вы"
+                item.setSizeHint(QSize(220, 58))
 
-                    else:
-                        match_label = "Ассистент"
+                item.setData(
+                    Qt.ItemDataRole.UserRole,
+                    chat["id"],
+                )
 
-                    item = QListWidgetItem(
-                        f'{chat["title"]}\n'
-                        f'{match_label}: {match["snippet"]}'
-                    )
+                item.setData(
+                    Qt.ItemDataRole.UserRole + 1,
+                    match["message_id"],
+                )
 
-                    item.setSizeHint(QSize(220, 58))
+                item.setData(
+                    Qt.ItemDataRole.UserRole + 2,
+                    match["field"],
+                )
 
-                    item.setData(
-                        Qt.ItemDataRole.UserRole,
-                        chat["id"]
-                    )
+                item.setData(
+                    Qt.ItemDataRole.UserRole + 3,
+                    match["match_start"],
+                )
 
-                    # Сохраняем информацию о совпадении.
-                    # Позже она пригодится для подсветки сообщения.
-                    item.setData(
-                        Qt.ItemDataRole.UserRole + 1,
-                        match["message_id"]
-                    )
+                item.setData(
+                    Qt.ItemDataRole.UserRole + 4,
+                    match["match_end"],
+                )
 
-                    item.setData(
-                        Qt.ItemDataRole.UserRole + 2,
-                        match["field"]
-                    )
+                results_list.addItem(item)
 
-                    item.setData(
-                        Qt.ItemDataRole.UserRole + 3,
-                        match["match_start"]
-                    )
+    def open_search_result(self, item=None):
 
-                    item.setData(
-                        Qt.ItemDataRole.UserRole + 4,
-                        match["match_end"]
-                    )
+        if item is None:
+            item = self.search_dialog.results_list.currentItem()
 
-                    self.chat_list.addItem(item)
+        if item is None:
+            return
 
-                    if (
-                        chat["id"] == current_chat_id
-                        and selected_item is None
-                    ):
-                        selected_item = item
-
-            if selected_item is not None:
-                self.chat_list.setCurrentItem(selected_item)
-
-        finally:
-            self.chat_list.blockSignals(False)
+        self.search_dialog.close_dialog()
+        self.on_search_result_selected(item)

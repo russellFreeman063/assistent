@@ -26,6 +26,7 @@ from ui.widgets.sidebar.left_sidebar import LeftSidebar
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.controllers.message_controller import MessageController
 from ui.dialogs.message_dialogs import MessageDialogs
+from ui.dialogs.search_dialog import SearchDialog
 
 
 logger = logging.getLogger("voice_assistant.app")
@@ -101,6 +102,7 @@ class AssistantWindow(QMainWindow):
 
         central = QWidget()
         self.setCentralWidget(central)
+        self.search_dialog = SearchDialog(central)
 
         main_layout = QHBoxLayout(central)
         main_layout.setContentsMargins(0, 0, 0, 0)
@@ -125,10 +127,9 @@ class AssistantWindow(QMainWindow):
         self.settings_button = self.left_sidebar.settings_button
 
         self.new_chat_button = self.left_sidebar.new_chat_button
-        self.search_input = self.left_sidebar.search_input
         self.chat_list = self.left_sidebar.chat_list
         self.restore_button = self.left_sidebar.restore_button
-
+        self.home_button = self.left_sidebar.home_button
         # --------------------------------------------------
         # Страница чата
         # --------------------------------------------------
@@ -226,7 +227,7 @@ class AssistantWindow(QMainWindow):
             chat_list=self.chat_list,
             history_nav_button=self.history_nav_button,
             search_nav_button=self.search_nav_button,
-            search_input=self.search_input,
+            search_dialog=self.search_dialog,
             current_chat_id_provider=lambda: self.current_chat_id,
             on_chat_selected=lambda current, previous: (
                 self.conversation_controller.on_chat_selected(
@@ -238,6 +239,12 @@ class AssistantWindow(QMainWindow):
                 self.chat_management_controller.show_chat_menu(
                 chat_id,
                 position,
+                )
+            ),
+            on_search_result_selected=lambda item: (
+                self.conversation_controller.on_chat_selected(
+                    item,
+                    None,
                 )
             ),
         )
@@ -351,6 +358,10 @@ class AssistantWindow(QMainWindow):
             self.generation_controller.skip_response
         )
 
+        self.home_button.clicked.connect(
+            self.show_home_page
+        )
+
         self.new_chat_button.clicked.connect(
             self.conversation_controller.new_chat
         )
@@ -433,8 +444,15 @@ class AssistantWindow(QMainWindow):
         self.chat_list.setEnabled(ready)
         self.new_chat_button.setEnabled(ready)
         self.restore_button.setEnabled(ready)
-        self.search_input.setEnabled(ready)
         self.thinking_checkbox.setEnabled(ready)
+
+        self.search_dialog.query_input.setEnabled(ready)
+        self.search_dialog.results_list.setEnabled(ready)
+
+        self.search_dialog.open_button.setEnabled(
+            ready
+            and self.search_dialog.results_list.currentItem() is not None
+        )
 
         self.send_button.setEnabled(ready)
         self.input_field.setEnabled(ready)
@@ -450,6 +468,9 @@ class AssistantWindow(QMainWindow):
             self.skip_button.setEnabled(False)
 
         self.messages.set_actions_enabled(ready)
+
+    def show_home_page(self):
+        self.page_stack.setCurrentWidget(self.home_page)
 
     def show_chat_page(self):
         self.page_stack.setCurrentWidget(self.chat_page)
