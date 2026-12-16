@@ -68,6 +68,10 @@ class SettingsController:
             self.settings_page.get_llm_configuration()
         )
 
+        asr_configuration = (
+            self.settings_page.get_asr_configuration()
+        )
+
         # Старые значения для возможного отката.
         old_hotkey = self.settings_service.get("hotkey")
         old_cancel_hotkey = self.settings_service.get("cancel_hotkey")
@@ -88,8 +92,13 @@ class SettingsController:
             self.engine_configuration_service.get_llm_configuration()
         )
 
+        old_asr_configuration = (
+            self.engine_configuration_service.get_asr_configuration()
+        )
+
         application_settings_updated = False
         llm_updated = False
+        asr_updated = False
 
         # Сначала применяем горячие клавиши.
         try:
@@ -120,6 +129,14 @@ class SettingsController:
             )
 
             llm_updated = True
+
+            updated_asr_configuration = (
+                self.engine_configuration_service.update_asr_configuration(
+                    **asr_configuration
+                )
+            )
+
+            asr_updated = True
 
             # Сохраняем настройки логики приложения.
             self.settings_service.update_settings(
@@ -169,6 +186,24 @@ class SettingsController:
                         "Не удалось восстановить прежнюю конфигурацию LLM"
                     )
 
+            # Восстанавливаем конфигурацию ASR.
+            if asr_updated:
+                try:
+                    old_asr_provider = old_asr_configuration["provider"]
+
+                    self.engine_configuration_service.update_asr_configuration(
+                        provider=old_asr_provider,
+                        provider_settings=(
+                            old_asr_configuration["providers"][old_asr_provider]
+                        ),
+                        enabled=old_asr_configuration["enabled"],
+                    )
+
+                except Exception:
+                    logger.exception(
+                        "Не удалось восстановить прежнюю конфигурацию ASR"
+                    )
+
             # Возвращаем прежние горячие клавиши.
             try:
                 self.hotkey_controller.update_hotkeys(
@@ -191,13 +226,23 @@ class SettingsController:
 
         logger.info("Настройки успешно сохранены")
 
+        changed_engines = []
+
         if old_llm_configuration != updated_llm_configuration:
+            changed_engines.append("LLM")
+
+        if old_asr_configuration != updated_asr_configuration:
+            changed_engines.append("Whisper")
+
+        if changed_engines:
+            engines = " и ".join(changed_engines)
+
             self.status_bar.showMessage(
-                "Настройки сохранены. Перезапустите приложение "
-                "для применения изменений LLM."
+                f"Настройки сохранены. Изменения {engines} "
+                "вступят в силу после перезапуска приложения."
             )
         else:
-            self.status_bar.showMessage("Настройки сохранены.")
+            self.status_bar.showMessage("Настройки сохранены.") 
 
     # --------------------------------------------------
     # Применение темы

@@ -197,6 +197,12 @@ class AssistantWindow(QMainWindow):
             llm_default_configurations=(
                 context.engine_configuration_service.get_default_llm_configurations()
             ),
+            asr_configuration=(
+                context.engine_configuration_service.get_asr_configuration()
+            ),
+            asr_default_configurations=(
+                context.engine_configuration_service.get_default_asr_configurations()
+            ),
             ui_preferences=self.ui_preferences_store,
             parent=self,
         )

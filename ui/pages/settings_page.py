@@ -58,6 +58,8 @@ class SettingsPage(QWidget):
         ui_preferences,
         llm_configuration,
         llm_default_configurations,
+        asr_configuration,
+        asr_default_configurations,
         parent=None,
     ):
         super().__init__(parent)
@@ -66,6 +68,13 @@ class SettingsPage(QWidget):
 
         self.llm_default_configurations = llm_default_configurations
         self._reset_llm_providers = set()
+
+        self.asr_default_configurations = asr_default_configurations
+
+        self.asr_provider = asr_configuration.get(
+            "provider",
+            "faster_whisper",
+        )
 
         layout = QVBoxLayout(self)
 
@@ -77,6 +86,7 @@ class SettingsPage(QWidget):
             ui_preferences,
         )
         self._build_llm_tab(llm_configuration)
+        self._build_asr_tab(asr_configuration)
 
         buttons = QHBoxLayout()
 
@@ -284,6 +294,240 @@ class SettingsPage(QWidget):
 
         self.tabs.addTab(page, "Языковая модель")
 
+        # --------------------------------------------------
+    # Настройки распознавания речи
+    # --------------------------------------------------
+
+    def _build_asr_tab(self, configuration):
+
+        page = QWidget()
+        layout = QVBoxLayout(page)
+
+        providers = configuration.get("providers", {})
+
+        provider_settings = providers.get(
+            self.asr_provider,
+            {},
+        )
+
+        form = QFormLayout()
+
+        # Включение ASR
+
+        self.asr_enabled_checkbox = QCheckBox(
+            "Использовать распознавание речи"
+        )
+
+        self.asr_enabled_checkbox.setChecked(
+            configuration.get("enabled", True)
+        )
+
+        form.addRow(
+            "",
+            self.asr_enabled_checkbox,
+        )
+
+        # Модель
+
+        self.asr_model_combo = QComboBox()
+        self.asr_model_combo.setEditable(True)
+
+        self.asr_model_combo.addItems([
+            "tiny",
+            "base",
+            "small",
+            "medium",
+            "large-v1",
+            "large-v2",
+            "large-v3",
+            "large-v3-turbo",
+        ])
+
+        self.asr_model_combo.setCurrentText(
+            str(provider_settings.get("model_size", "small"))
+        )
+
+        self.asr_model_combo.setToolTip(
+            "Можно выбрать стандартную модель или ввести "
+            "собственный путь к модели."
+        )
+
+        form.addRow(
+            "Модель:",
+            self.asr_model_combo,
+        )
+
+        # Устройство
+
+        self.asr_device_combo = QComboBox()
+
+        self.asr_device_combo.addItem(
+            "Автоматически",
+            "auto",
+        )
+
+        self.asr_device_combo.addItem(
+            "Процессор (CPU)",
+            "cpu",
+        )
+
+        self.asr_device_combo.addItem(
+            "Видеокарта (CUDA)",
+            "cuda",
+        )
+
+        device_index = self.asr_device_combo.findData(
+            provider_settings.get("device", "cuda")
+        )
+
+        if device_index >= 0:
+            self.asr_device_combo.setCurrentIndex(device_index)
+
+        self.asr_device_combo.setToolTip(
+            "Автоматический выбор устройства либо "
+            "принудительное использование CPU или CUDA."
+        )
+
+        form.addRow(
+            "Устройство:",
+            self.asr_device_combo,
+        )
+
+        # Тип вычислений
+
+        self.asr_compute_combo = QComboBox()
+
+        compute_options = [
+            ("По умолчанию", "default"),
+            ("Автоматически", "auto"),
+            ("float32", "float32"),
+            ("float16", "float16"),
+            ("bfloat16", "bfloat16"),
+            ("int16", "int16"),
+            ("int8", "int8"),
+            ("int8_float32", "int8_float32"),
+            ("int8_float16", "int8_float16"),
+            ("int8_bfloat16", "int8_bfloat16"),
+        ]
+
+        for label, value in compute_options:
+            self.asr_compute_combo.addItem(label, value)
+
+        compute_index = self.asr_compute_combo.findData(
+            provider_settings.get("compute_type", "int8")
+        )
+
+        if compute_index >= 0:
+            self.asr_compute_combo.setCurrentIndex(compute_index)
+
+        self.asr_compute_combo.setToolTip(
+            "Тип вычислений CTranslate2. Некоторые типы "
+            "поддерживаются не всеми устройствами."
+        )
+
+        form.addRow(
+            "Тип вычислений:",
+            self.asr_compute_combo,
+        )
+
+        # Язык
+
+        self.asr_language_input = QLineEdit(
+            str(provider_settings.get("language") or "auto")
+        )
+
+        self.asr_language_input.setPlaceholderText(
+            "ru, en или auto"
+        )
+
+        self.asr_language_input.setToolTip(
+            "Код языка, например ru или en. "
+            "auto — автоматическое определение языка."
+        )
+
+        form.addRow(
+            "Язык:",
+            self.asr_language_input,
+        )
+
+        # Beam size
+
+        self.asr_beam_size_spin = QSpinBox()
+        self.asr_beam_size_spin.setRange(1, 20)
+        self.asr_beam_size_spin.setValue(
+            self._to_int(
+                provider_settings.get("beam_size"),
+                5,
+            )
+        )
+
+        self.asr_beam_size_spin.setToolTip(
+            "Количество вариантов, рассматриваемых при поиске. "
+            "Большее значение может повысить качество, "
+            "но увеличить время распознавания."
+        )
+
+        form.addRow(
+            "Beam size:",
+            self.asr_beam_size_spin,
+        )
+
+        # Только локальные файлы
+
+        self.asr_local_files_checkbox = QCheckBox(
+            "Использовать только локально доступные модели"
+        )
+
+        self.asr_local_files_checkbox.setChecked(
+            provider_settings.get("local_files_only", True)
+        )
+
+        self.asr_local_files_checkbox.setToolTip(
+            "Если отключено, Faster Whisper сможет загрузить "
+            "модель при первом использовании."
+        )
+
+        form.addRow(
+            "",
+            self.asr_local_files_checkbox,
+        )
+
+        layout.addLayout(form)
+
+        # Сброс настроек
+
+        reset_layout = QHBoxLayout()
+
+        reset_layout.addStretch()
+
+        self.asr_defaults_button = QPushButton(
+            "По умолчанию"
+        )
+
+        self.asr_defaults_button.clicked.connect(
+            self.reset_asr_defaults
+        )
+
+        reset_layout.addWidget(
+            self.asr_defaults_button
+        )
+
+        layout.addLayout(reset_layout)
+
+        layout.addWidget(
+            QLabel(
+                "Изменения настроек Whisper вступят в силу "
+                "после следующего запуска приложения."
+            )
+        )
+
+        layout.addStretch()
+
+        self.tabs.addTab(
+            page,
+            "Распознавание речи",
+        )
+
     def _build_ollama_page(self, configuration):
 
         page = QWidget()
@@ -481,6 +725,82 @@ class SettingsPage(QWidget):
             "theme": self.theme_combo.currentData(),
             "font_size": self.font_size_spin.value(),
         }
+
+    def get_asr_configuration(self):
+
+        return {
+            "provider": self.asr_provider,
+
+            "enabled": self.asr_enabled_checkbox.isChecked(),
+
+            "provider_settings": {
+                "model_size": (
+                    self.asr_model_combo.currentText().strip()
+                ),
+
+                "device": (
+                    self.asr_device_combo.currentData()
+                ),
+
+                "compute_type": (
+                    self.asr_compute_combo.currentData()
+                ),
+
+                "language": (
+                    self.asr_language_input.text().strip() or "auto"
+                ),
+
+                "beam_size": (
+                    self.asr_beam_size_spin.value()
+                ),
+
+                "local_files_only": (
+                    self.asr_local_files_checkbox.isChecked()
+                ),
+            },
+        }
+
+    def reset_asr_defaults(self):
+
+        defaults = self.asr_default_configurations.get(
+            self.asr_provider
+        )
+
+        if not isinstance(defaults, dict):
+            return
+
+        self.asr_model_combo.setCurrentText(
+            str(defaults.get("model_size", "small"))
+        )
+
+        device_index = self.asr_device_combo.findData(
+            defaults.get("device", "cuda")
+        )
+
+        if device_index >= 0:
+            self.asr_device_combo.setCurrentIndex(device_index)
+
+        compute_index = self.asr_compute_combo.findData(
+            defaults.get("compute_type", "int8")
+        )
+
+        if compute_index >= 0:
+            self.asr_compute_combo.setCurrentIndex(compute_index)
+
+        self.asr_language_input.setText(
+            str(defaults.get("language") or "auto")
+        )
+
+        self.asr_beam_size_spin.setValue(
+            self._to_int(
+                defaults.get("beam_size"),
+                5,
+            )
+        )
+
+        self.asr_local_files_checkbox.setChecked(
+            defaults.get("local_files_only", True)
+        )
 
     def get_llm_configuration(self):
 
