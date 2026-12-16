@@ -39,9 +39,16 @@ class ThemeManagerTests(unittest.TestCase):
         self.assertIn("#1e1f22", stylesheet)
         self.assertIn("#f2f3f5", stylesheet)
 
-        self.assertIn("font-size: 14pt", stylesheet)
-        self.assertIn("font-size: 16pt", stylesheet)
-        self.assertIn("font-size: 24pt", stylesheet)
+        self.assertIn("font-size: 14pt;", stylesheet)
+        self.assertIn("font-size: 16pt;", stylesheet)
+        self.assertIn("font-size: 24pt;", stylesheet)
+
+        self.assertNotIn("ptpt", stylesheet)
+
+        self.assertIn(
+            'font-family: "Segoe UI";',
+            stylesheet,
+        )
 
         self.assertNotRegex(
             stylesheet,
@@ -69,6 +76,25 @@ class ThemeManagerTests(unittest.TestCase):
             self.manager.normalize_font_size("invalid"),
             14,
         )
+
+    def test_loads_all_component_stylesheets(self):
+
+        for filename in self.manager.STYLE_FILES:
+            path = self.manager.styles_dir / filename
+
+            self.assertTrue(
+                path.is_file(),
+                f"Не найден файл стилей: {filename}",
+            )
+
+        stylesheet = self.manager.build_stylesheet()
+
+        self.assertIn("QWidget#LeftSidebar", stylesheet)
+        self.assertIn("QWidget#HomePage", stylesheet)
+        self.assertIn("QWidget#SearchOverlay", stylesheet)
+        self.assertIn("QWidget#ChatPanel", stylesheet)
+        self.assertIn("QFrame#MessageBubbleAssistant", stylesheet)
+        self.assertIn("QDialog", stylesheet)
 
 
 class FontManagerTests(unittest.TestCase):

@@ -28,6 +28,17 @@ class ThemeManager:
         "user_bubble_border",
     }
 
+    STYLE_FILES = (
+        "base.qss",
+        "widgets.qss",
+        "sidebar.qss",
+        "home.qss",
+        "search.qss",
+        "chat.qss",
+        "messages.qss",
+        "dialogs.qss",
+    )
+
     def __init__(self, resource_dir=None):
 
         self.resource_dir = (
@@ -91,10 +102,11 @@ class ThemeManager:
 
         colors = self.load_palette(theme)
 
-        stylesheet_path = self.styles_dir / "app.qss"
-
-        stylesheet = stylesheet_path.read_text(
-            encoding="utf-8"
+        stylesheet = "\n\n".join(
+            (self.styles_dir / filename).read_text(
+                encoding="utf-8"
+            )
+            for filename in self.STYLE_FILES
         )
 
         replacements = {

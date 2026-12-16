@@ -1,0 +1,80 @@
+QPushButton {
+        background-color: @button@;
+        border: none;
+        border-radius: 5px;
+        padding: 7px 10px;
+    }
+
+    QPushButton:hover {
+        background-color: @button_hover@;
+    }
+
+    QPushButton:disabled {
+        color: @muted@;
+    }
+
+    QLineEdit {
+        background-color: @input@;
+        border: 1px solid @border@;
+        border-radius: 5px;
+        padding: 8px;
+        selection-background-color: @accent@;
+    }
+
+    QListWidget {
+        background-color: @sidebar@;
+        border: none;
+        outline: none;
+    }
+
+    QListWidget::item:selected {
+        background-color: @selected@;
+        color: @text@;
+        border-radius: 6px;
+    }
+
+    QTextEdit {
+        background-color: @window@;
+        border: none;
+        padding: 10px;
+        selection-background-color: @accent@;
+    }
+
+    QPlainTextEdit {
+        background-color: @input@;
+        color: @text@;
+        border: 1px solid @border@;
+        border-radius: 5px;
+        padding: 8px;
+    }
+
+    QSplitter::handle:horizontal {
+        width: 5px;
+        background-color: @border@;
+    }
+
+    QSplitter::handle:horizontal:hover {
+        background-color: @accent@;
+    }
+
+    QStatusBar {
+        background-color: @sidebar@;
+        color: @muted@;
+    }
+
+    QScrollBar:vertical {
+        background-color: transparent;
+        width: 9px;
+        margin: 2px;
+    }
+
+    QScrollBar::handle:vertical {
+        background-color: @button_hover@;
+        border-radius: 4px;
+        min-height: 25px;
+    }
+
+    QScrollBar::add-line:vertical,
+    QScrollBar::sub-line:vertical {
+        height: 0;
+    }

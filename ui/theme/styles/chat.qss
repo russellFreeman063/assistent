@@ -1,0 +1,24 @@
+ QWidget#ChatPanel {
+        background-color: @window@;
+    }
+
+    QWidget#ChatHeader {
+        background-color: @window@;
+        border-bottom: 1px solid @border@;
+    }
+
+    QLabel#SidebarTitle {
+        font-size: @font_size_plus_2_pt@;
+        font-weight: 600;
+    }
+
+    QPushButton#ChatTitleButton {
+        background-color: transparent;
+        font-size: @font_size_plus_2_px@;
+        font-weight: 600;
+        padding: 8px 20px;
+    }
+
+    QPushButton#ChatTitleButton:hover {
+        background-color: @button@;
+    }

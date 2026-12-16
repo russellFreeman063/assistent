@@ -1,0 +1,9 @@
+QWidget {
+        color: @text@;
+        font-family: "@font_family@";
+        font-size: @font_size_pt@;
+    }
+
+    QMainWindow {
+        background-color: @window@;
+    }

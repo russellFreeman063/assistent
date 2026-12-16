@@ -1,0 +1,50 @@
+QDialog,
+    QMessageBox,
+    QFileDialog,
+    QInputDialog {
+        background-color: @panel@;
+        color: @text@;
+    }
+
+    QDialog QLabel,
+    QMessageBox QLabel,
+    QFileDialog QLabel,
+    QInputDialog QLabel {
+        color: @text@;
+    }
+
+    QDialog QLineEdit,
+    QDialog QComboBox,
+    QDialog QSpinBox {
+        background-color: @input@;
+        color: @text@;
+        border: 1px solid @border@;
+        border-radius: 5px;
+        padding: 5px;
+    }
+
+    QDialog QCheckBox {
+        color: @text@;
+    }
+
+    QComboBox QAbstractItemView {
+        background-color: @panel@;
+        color: @text@;
+        selection-background-color: @selected@;
+    }
+
+    QMenu {
+        background-color: @panel@;
+        color: @text@;
+        border: 1px solid @border@;
+        padding: 4px;
+    }
+
+    QMenu::item {
+        padding: 7px 24px;
+        border-radius: 4px;
+    }
+
+    QMenu::item:selected {
+        background-color: @selected@;
+    }

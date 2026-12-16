@@ -1,0 +1,12 @@
+QWidget#HomePage {
+        background-color: @window@;
+    }
+
+    QLabel#HomeTitle {
+        font-size: @font_size_plus_10_pt@;
+        font-weight: 600;
+    }
+
+    QLabel#HomeDescription {
+        color: @muted@;
+    }

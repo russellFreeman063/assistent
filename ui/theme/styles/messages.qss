@@ -1,0 +1,57 @@
+QScrollArea#MessageScrollArea {
+        background-color: @window@;
+        border: none;
+    }
+
+    QWidget#MessageListContent,
+    QWidget#MessageRow,
+    QWidget#MessageHeader,
+    QWidget#MessageActions {
+        background-color: transparent;
+    }
+    
+    QFrame#MessageBubbleAssistant {
+        background-color: @assistant_bubble@;
+        border: 1px solid @assistant_bubble_border@;
+        border-radius: 12px;
+    }
+
+    QFrame#MessageBubbleUser {
+        background-color: @user_bubble@;
+        border: 1px solid @user_bubble_border@;
+        border-radius: 12px;
+    }
+
+    QFrame#MessageBubbleAssistant QLabel,
+    QFrame#MessageBubbleUser QLabel {
+        background-color: transparent;
+        border: none;
+    }
+
+    QLabel#MessageRole {
+        color: @muted@;
+        font-size: @message_role_font_size_pt@;
+        font-weight: 600;
+    }
+
+    QLabel#MessageContent {
+        background-color: transparent;
+        padding: 1px 0;
+    }
+
+    QPushButton#MessageAction {
+        background-color: @button@;
+        color: @text@;
+        border: 1px solid @border@;
+        border-radius: 5px;
+        padding: 3px 5px;
+        font-size: 9pt;
+    }
+
+    QPushButton#MessageAction:hover {
+        background-color: @button_hover@;
+    }
+
+    QPushButton#MessageAction:disabled {
+        color: @muted@;
+    }

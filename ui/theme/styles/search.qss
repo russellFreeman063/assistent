@@ -1,0 +1,77 @@
+QWidget#SearchOverlay {
+        background-color: rgba(0, 0, 0, 155);
+    }
+
+    QFrame#SearchDialogCard {
+        background-color: @panel@;
+        border: 1px solid @border@;
+        border-radius: 15px;
+    }
+
+    QWidget#SearchHeader {
+        background-color: transparent;
+    }
+
+    QLabel#SearchTitle {
+        font-size: @font_size_plus_2_pt@;
+        font-weight: 600;
+    }
+
+    QPushButton#SearchCloseButton {
+        background-color: transparent;
+        color: @muted@;
+        border: none;
+        border-radius: 8px;
+        font-size: 19pt;
+        font-weight: 400;
+        padding: 0px;
+        min-width: 36px;
+        max-width: 36px;
+        min-height: 36px;
+        max-height: 36px;
+    }
+
+    QPushButton#SearchCloseButton:hover {
+        background-color: @button@;
+        color: @text@;
+    }
+
+    QLabel#SearchSectionLabel {
+        color: @muted@;
+        font-size: 9pt;
+        font-weight: 600;
+    }
+
+    QLineEdit#SearchQueryInput {
+        min-height: 24px;
+        padding: 10px 12px;
+        border-radius: 8px;
+    }
+
+    QListWidget#SearchResults {
+        background-color: @input@;
+        border: 1px solid @border@;
+        border-radius: 8px;
+        padding: 5px;
+    }
+
+    QListWidget#SearchResults::item {
+        padding: 10px 12px;
+        border-radius: 6px;
+    }
+
+    QListWidget#SearchResults::item:selected {
+        background-color: @selected@;
+        color: @text@;
+    }
+
+    QPushButton#SearchOpenButton {
+        background-color: @accent@;
+        color: white;
+        font-weight: 600;
+        padding: 9px 18px;
+    }
+
+    QPushButton#SearchOpenButton:hover {
+        background-color: @accent_hover@;
+    }
