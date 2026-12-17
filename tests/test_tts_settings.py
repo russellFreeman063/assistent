@@ -29,7 +29,12 @@ class TTSSettingsDescriptorTests(unittest.TestCase):
 
         self.assertEqual(
             set(settings),
-            {"device", "speaker", "sample_rate"},
+            {
+                "device",
+                "speaker",
+                "sample_rate",
+                "speech_rate",
+            },
         )
 
         self.assertEqual(
@@ -71,6 +76,37 @@ class TTSSettingsDescriptorTests(unittest.TestCase):
                 "eugene",
                 "random",
             },
+        )
+
+    def test_silero_descriptor_contains_speech_rate_options(self):
+
+        descriptor = get_silero_tts_descriptor()
+
+        setting = next(
+            item
+            for item in descriptor.settings
+            if item.key == "speech_rate"
+        )
+
+        self.assertEqual(
+            setting.control,
+            "choice",
+        )
+
+        values = tuple(
+            option.value
+            for option in setting.options
+        )
+
+        self.assertEqual(
+            values,
+            (
+                "x-slow",
+                "slow",
+                "medium",
+                "fast",
+                "x-fast",
+            ),
         )
 
     def test_cuda_option_is_available_when_supported(self):

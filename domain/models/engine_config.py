@@ -82,6 +82,7 @@ DEFAULT_ENGINE_CONFIG: EnginesConfig = {
                 "model_version": "v4_ru",
                 "language": "ru",
                 "speaker": "xenia",
+                "speech_rate": "medium",
                 "sample_rate": 48000,
                 "device": "cpu",
             },

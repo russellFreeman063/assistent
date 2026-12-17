@@ -202,6 +202,7 @@ class EngineConfigurationServiceTests(unittest.TestCase):
         self.assertEqual(settings["model_version"], "v4_ru")
         self.assertEqual(settings["language"], "ru")
         self.assertEqual(settings["speaker"], "xenia")
+        self.assertEqual(settings["speech_rate"], "medium")
         self.assertEqual(settings["sample_rate"], 48000)
         self.assertEqual(settings["device"], "cpu")
 
@@ -211,6 +212,7 @@ class EngineConfigurationServiceTests(unittest.TestCase):
             provider="silero",
             provider_settings={
                 "speaker": "aidar",
+                "speech_rate": "slow",
                 "sample_rate": 24000,
             },
         )
@@ -218,6 +220,7 @@ class EngineConfigurationServiceTests(unittest.TestCase):
         settings = updated["providers"]["silero"]
 
         self.assertEqual(settings["speaker"], "aidar")
+        self.assertEqual(settings["speech_rate"], "slow")
         self.assertEqual(settings["sample_rate"], 24000)
 
         # Остальные настройки сохраняются.

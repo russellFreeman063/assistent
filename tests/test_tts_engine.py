@@ -92,6 +92,55 @@ class SileroTTSTests(unittest.TestCase):
 
         self.assertIsInstance(result, TTSAudio)
 
+    def test_synthesize_uses_ssml_speech_rate(self):
+
+        synthesizer = SileroTTS(
+            speech_rate="slow",
+        )
+
+        model = FakeSileroModel()
+        synthesizer.model = model
+
+        result = synthesizer.synthesize(
+            "Проверка <тега> & текста"
+        )
+
+        self.assertEqual(
+            model.arguments["ssml_text"],
+            (
+                "<speak>"
+                '<prosody rate="slow">'
+                "Проверка &lt;тега&gt; &amp; текста"
+                "</prosody>"
+                "</speak>"
+            ),
+        )
+
+        self.assertEqual(
+            model.arguments["speaker"],
+            "xenia",
+        )
+
+        self.assertIsInstance(result, TTSAudio)
+
+    def test_default_speech_rate_is_medium(self):
+
+        synthesizer = SileroTTS()
+
+        self.assertEqual(
+            synthesizer.speech_rate,
+            "medium",
+        )
+
+    def test_rejects_unsupported_speech_rate(self):
+
+        for value in ("turbo", "", None):
+
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    SileroTTS(
+                        speech_rate=value,
+                    )
 
 class TTSEngineTests(unittest.TestCase):
 

@@ -1,10 +1,15 @@
 import gc
 import logging
+from xml.sax.saxutils import escape
 
 import numpy as np
 import torch
 
 from .base import TTSBase, TTSAudio
+from .silero_settings import (
+    DEFAULT_SPEECH_RATE,
+    SUPPORTED_SPEECH_RATES,
+)
 
 
 logger = logging.getLogger("voice_assistant.tts.silero")
@@ -28,6 +33,7 @@ class SileroTTS(TTSBase):
         model_version: str = DEFAULT_MODEL_VERSION,
         language: str = DEFAULT_LANGUAGE,
         speaker: str = DEFAULT_SPEAKER,
+        speech_rate: str = DEFAULT_SPEECH_RATE,
         sample_rate: int = DEFAULT_SAMPLE_RATE,
         device: str = DEFAULT_DEVICE,
     ):
@@ -37,6 +43,16 @@ class SileroTTS(TTSBase):
         self.model_version = model_version
         self.language = language
         self.speaker = speaker
+
+        if (
+            not isinstance(speech_rate, str)
+            or speech_rate not in SUPPORTED_SPEECH_RATES
+        ):
+            raise ValueError(
+                f"Неподдерживаемый темп речи: {speech_rate}"
+            )
+
+        self.speech_rate = speech_rate
         self.sample_rate = sample_rate
         self.device = device
 
@@ -81,13 +97,31 @@ class SileroTTS(TTSBase):
         logger.info("Silero TTS выгружена")
 
     def synthesize(self, text: str) -> TTSAudio:
-        """Преобразование текста в аудио."""
+        """Преобразование текста в аудио с использованием SSML."""
 
         if self.model is None:
             raise RuntimeError("Silero TTS ещё не загружена.")
 
+        if not isinstance(text, str):
+            raise TypeError("Текст для синтеза должен быть строкой.")
+
+        if not text.strip():
+            raise ValueError("Нельзя синтезировать пустой текст.")
+
+        # Экранируем текст, чтобы содержимое ответа LLM
+        # не воспринималось моделью как управляющая SSML-разметка.
+        escaped_text = escape(text)
+
+        ssml_text = (
+            "<speak>"
+            f'<prosody rate="{self.speech_rate}">'
+            f"{escaped_text}"
+            "</prosody>"
+            "</speak>"
+        )
+
         audio = self.model.apply_tts(
-            text=text,
+            ssml_text=ssml_text,
             speaker=self.speaker,
             sample_rate=self.sample_rate,
         )

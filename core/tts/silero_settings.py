@@ -4,6 +4,24 @@ from core.tts.settings import (
     TTSSettingOption,
 )
 
+DEFAULT_SPEECH_RATE = "medium"
+
+SUPPORTED_SPEECH_RATES = (
+    "x-slow",
+    "slow",
+    "medium",
+    "fast",
+    "x-fast",
+)
+
+SPEECH_RATE_LABELS = {
+    "x-slow": "Очень медленно",
+    "slow": "Медленно",
+    "medium": "Обычная",
+    "fast": "Быстро",
+    "x-fast": "Очень быстро",
+}
+
 
 def _cuda_available() -> bool:
     """Проверяет доступность CUDA в установленном PyTorch."""
@@ -82,6 +100,24 @@ def get_silero_tts_descriptor() -> TTSProviderDescriptor:
                 ),
             ),
 
+             TTSSettingDescriptor(
+                key="speech_rate",
+                label="Темп речи",
+                control="choice",
+                description=(
+                    "Управление скоростью произношения "
+                    "без изменения высоты голоса."
+                ),
+                group="Речь",
+                options=tuple(
+                    TTSSettingOption(
+                        value=rate,
+                        label=label,
+                    )
+                    for rate, label in SPEECH_RATE_LABELS.items()
+                ),
+            ),
+
             TTSSettingDescriptor(
                 key="sample_rate",
                 label="Частота дискретизации",
@@ -95,6 +131,5 @@ def get_silero_tts_descriptor() -> TTSProviderDescriptor:
                     TTSSettingOption(48000, "48 кГц"),
                 ),
             ),
-
         ),
     )
