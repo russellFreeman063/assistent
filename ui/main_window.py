@@ -203,8 +203,15 @@ class AssistantWindow(QMainWindow):
             asr_default_configurations=(
                 context.engine_configuration_service.get_default_asr_configurations()
             ),
+            tts_configuration=(
+                context.engine_configuration_service.get_tts_configuration()
+            ),
+            tts_default_configurations=(
+                context.engine_configuration_service.get_default_tts_configuration()
+            ),
             ui_preferences=self.ui_preferences_store,
             parent=self,
+            
         )
 
         self.page_stack = QStackedWidget()

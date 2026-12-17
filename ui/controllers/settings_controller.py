@@ -72,6 +72,10 @@ class SettingsController:
             self.settings_page.get_asr_configuration()
         )
 
+        tts_configuration = (
+            self.settings_page.get_tts_configuration()
+        )
+
         # Старые значения для возможного отката.
         old_hotkey = self.settings_service.get("hotkey")
         old_cancel_hotkey = self.settings_service.get("cancel_hotkey")
@@ -96,9 +100,14 @@ class SettingsController:
             self.engine_configuration_service.get_asr_configuration()
         )
 
+        old_tts_configuration = (
+            self.engine_configuration_service.get_tts_configuration()
+        )
+
         application_settings_updated = False
         llm_updated = False
         asr_updated = False
+        tts_updated = False
 
         # Сначала применяем горячие клавиши.
         try:
@@ -137,6 +146,14 @@ class SettingsController:
             )
 
             asr_updated = True
+
+            updated_tts_configuration = (
+                self.engine_configuration_service.update_tts_configuration(
+                    **tts_configuration
+                )
+            )
+
+            tts_updated = True
 
             # Сохраняем настройки логики приложения.
             self.settings_service.update_settings(
@@ -204,6 +221,24 @@ class SettingsController:
                         "Не удалось восстановить прежнюю конфигурацию ASR"
                     )
 
+            # Восстанавливаем конфигурацию TTS.
+            if tts_updated:
+                try:
+                    old_tts_provider = old_tts_configuration["provider"]
+
+                    self.engine_configuration_service.update_tts_configuration(
+                        provider=old_tts_provider,
+                        provider_settings=(
+                            old_tts_configuration["providers"][old_tts_provider]
+                        ),
+                        enabled=old_tts_configuration["enabled"],
+                    )
+
+                except Exception:
+                    logger.exception(
+                        "Не удалось восстановить прежнюю конфигурацию TTS"
+                    )
+
             # Возвращаем прежние горячие клавиши.
             try:
                 self.hotkey_controller.update_hotkeys(
@@ -233,6 +268,9 @@ class SettingsController:
 
         if old_asr_configuration != updated_asr_configuration:
             changed_engines.append("Whisper")
+
+        if old_tts_configuration != updated_tts_configuration:
+            changed_engines.append("TTS")
 
         if changed_engines:
             engines = " и ".join(changed_engines)
