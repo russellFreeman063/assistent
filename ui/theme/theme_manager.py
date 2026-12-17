@@ -37,6 +37,7 @@ class ThemeManager:
         "chat.qss",
         "messages.qss",
         "dialogs.qss",
+        "settings.qss",
     )
 
     def __init__(self, resource_dir=None):

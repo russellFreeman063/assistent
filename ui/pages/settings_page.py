@@ -19,6 +19,7 @@ from PySide6.QtWidgets import (
 
 
 from ui.preferences.defaults import DEFAULT_UI_PREFERENCES
+from ui.widgets.tts_settings_widget import TTSSettingsWidget
 
 
 class HotkeyInput(QLineEdit):
@@ -62,6 +63,7 @@ class SettingsPage(QWidget):
         asr_default_configurations,
         tts_configuration,
         tts_default_configurations,
+        tts_provider_descriptors,
         parent=None,
     ):
         super().__init__(parent)
@@ -92,7 +94,16 @@ class SettingsPage(QWidget):
         self._build_llm_tab(llm_configuration)
         self._build_asr_tab(asr_configuration)
 
-        self._build_tts_tab(tts_configuration)
+        self.tts_settings_widget = TTSSettingsWidget(
+            configuration=tts_configuration,
+            default_configuration=tts_default_configurations,
+            provider_descriptors=tts_provider_descriptors,
+        )
+
+        self.tabs.addTab(
+            self.tts_settings_widget,
+            "Синтез речи",
+        )
 
         buttons = QHBoxLayout()
 
@@ -534,303 +545,9 @@ class SettingsPage(QWidget):
             "Распознавание речи",
         )
 
-    # --------------------------------------------------
-    # Настройки синтеза речи
-    # --------------------------------------------------
-
-    def _build_tts_tab(self, configuration):
-
-        page = QWidget()
-        layout = QVBoxLayout(page)
-
-        form = QFormLayout()
-
-        self.tts_enabled_checkbox = QCheckBox(
-            "Использовать синтез речи"
-        )
-        self.tts_enabled_checkbox.setChecked(
-            configuration.get("enabled", True)
-        )
-
-        form.addRow(
-            "",
-            self.tts_enabled_checkbox,
-        )
-
-        # Выбор провайдера
-
-        providers = configuration.get("providers", {})
-
-        self.tts_provider_combo = QComboBox()
-        self.tts_provider_stack = QStackedWidget()
-        self.tts_provider_widgets = {}
-
-        for provider, settings in providers.items():
-
-            if not isinstance(settings, dict):
-                continue
-
-            self.tts_provider_combo.addItem(
-                provider.replace("_", " ").title(),
-                provider,
-            )
-
-            self._build_tts_provider_page(
-                provider,
-                settings,
-            )
-
-        provider_index = self.tts_provider_combo.findData(
-            configuration.get("provider")
-        )
-
-        if self.tts_provider_combo.count():
-
-            if provider_index < 0:
-                provider_index = 0
-
-            self.tts_provider_combo.setCurrentIndex(
-                provider_index
-            )
-
-            self.tts_provider_stack.setCurrentIndex(
-                provider_index
-            )
-
-        else:
-            self.tts_provider_combo.setEnabled(False)
-
-            self.tts_provider_stack.addWidget(
-                QLabel("Нет доступных конфигураций TTS-провайдеров.")
-            )
-
-        self.tts_provider_combo.currentIndexChanged.connect(
-            self.tts_provider_stack.setCurrentIndex
-        )
-
-        form.addRow(
-            "Провайдер:",
-            self.tts_provider_combo,
-        )
-
-        layout.addLayout(form)
-        layout.addWidget(self.tts_provider_stack)
-
-        # Сброс параметров
-
-        reset_layout = QHBoxLayout()
-        reset_layout.addStretch()
-
-        self.tts_defaults_button = QPushButton(
-            "Параметры по умолчанию"
-        )
-
-        self.tts_defaults_button.clicked.connect(
-            self.reset_tts_provider_defaults
-        )
-
-        reset_layout.addWidget(
-            self.tts_defaults_button
-        )
-
-        layout.addLayout(reset_layout)
-
-        layout.addWidget(
-            QLabel(
-                "Изменения настроек TTS вступят в силу "
-                "после перезапуска приложения."
-            )
-        )
-
-        layout.addStretch()
-
-        self.tabs.addTab(
-            page,
-            "Синтез речи",
-        )
-
-    def _build_tts_provider_page(self, provider, settings):
-
-        page = QWidget()
-        form = QFormLayout(page)
-
-        editors = {}
-
-        for key, value in settings.items():
-
-            editor = self._create_tts_setting_editor(
-                key,
-                value,
-            )
-
-            form.addRow(
-                self._tts_setting_label(key),
-                editor,
-            )
-
-            editors[key] = editor
-
-        self.tts_provider_widgets[provider] = editors
-
-        self.tts_provider_stack.addWidget(page)
-
-    @staticmethod
-    def _tts_setting_label(key):
-
-        labels = {
-            "repo_or_dir": "Репозиторий / каталог:",
-            "model": "Модель:",
-            "model_version": "Версия модели:",
-            "language": "Язык:",
-            "speaker": "Голос:",
-            "sample_rate": "Частота дискретизации:",
-            "device": "Устройство:",
-        }
-
-        return labels.get(
-            key,
-            key.replace("_", " ").capitalize() + ":",
-        )
-
-    @staticmethod
-    def _create_tts_setting_editor(key, value):
-
-        if isinstance(value, bool):
-
-            editor = QCheckBox()
-            editor.setChecked(value)
-
-        elif type(value) is int:
-
-            editor = QSpinBox()
-
-            minimum = (
-                1 if key == "sample_rate"
-                else -2147483648
-            )
-
-            editor.setRange(
-                minimum,
-                2147483647,
-            )
-
-            editor.setValue(value)
-
-        elif type(value) is float:
-
-            editor = QDoubleSpinBox()
-            editor.setRange(-1000000000, 1000000000)
-            editor.setDecimals(6)
-            editor.setValue(value)
-
-        elif isinstance(value, str) or value is None:
-
-            editor = QLineEdit(
-                "" if value is None else value
-            )
-
-            editor.setProperty(
-                "tts_original_none",
-                value is None,
-            )
-
-        else:
-            raise TypeError(
-                f"Неподдерживаемый тип параметра TTS: {key}"
-            )
-
-        return editor
-
-    @staticmethod
-    def _read_tts_setting_value(editor):
-
-        if isinstance(editor, QCheckBox):
-            return editor.isChecked()
-
-        if isinstance(editor, QDoubleSpinBox):
-            return editor.value()
-
-        if isinstance(editor, QSpinBox):
-            return editor.value()
-
-        if isinstance(editor, QLineEdit):
-
-            value = editor.text().strip()
-
-            if not value and editor.property("tts_original_none"):
-                return None
-
-            return value
-
-        raise TypeError("Неизвестный редактор параметра TTS.")
-
-    @staticmethod
-    def _set_tts_setting_value(editor, value):
-
-        if isinstance(editor, QCheckBox):
-            editor.setChecked(value)
-
-        elif isinstance(editor, QDoubleSpinBox):
-            editor.setValue(value)
-
-        elif isinstance(editor, QSpinBox):
-            editor.setValue(value)
-
-        elif isinstance(editor, QLineEdit):
-
-            editor.setText(
-                "" if value is None else str(value)
-            )
-
-            editor.setProperty(
-                "tts_original_none",
-                value is None,
-            )
-
     def get_tts_configuration(self):
 
-        provider = self.tts_provider_combo.currentData()
-
-        editors = self.tts_provider_widgets.get(
-            provider,
-            {},
-        )
-
-        provider_settings = {
-            key: self._read_tts_setting_value(editor)
-            for key, editor in editors.items()
-        }
-
-        return {
-            "provider": provider,
-            "provider_settings": provider_settings,
-            "enabled": self.tts_enabled_checkbox.isChecked(),
-        }
-
-    def reset_tts_provider_defaults(self):
-
-        provider = self.tts_provider_combo.currentData()
-
-        defaults = self.tts_default_configurations.get(
-            "providers",
-            {},
-        ).get(provider)
-
-        if not isinstance(defaults, dict):
-            return
-
-        editors = self.tts_provider_widgets.get(
-            provider,
-            {},
-        )
-
-        for key, editor in editors.items():
-
-            if key in defaults:
-                self._set_tts_setting_value(
-                    editor,
-                    defaults[key],
-                )
+        return self.tts_settings_widget.get_configuration()
 
     def _build_ollama_page(self, configuration):
 

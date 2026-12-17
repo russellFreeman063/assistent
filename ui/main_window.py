@@ -209,6 +209,9 @@ class AssistantWindow(QMainWindow):
             tts_default_configurations=(
                 context.engine_configuration_service.get_default_tts_configuration()
             ),
+            tts_provider_descriptors=(
+                context.tts_factory.get_provider_descriptors()
+            ),
             ui_preferences=self.ui_preferences_store,
             parent=self,
             

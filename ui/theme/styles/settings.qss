@@ -1,0 +1,94 @@
+/* TTS settings header */
+
+QLabel#TTSHeaderTitle {
+    font-size: @font_size_plus_2_pt@;
+    font-weight: 600;
+}
+
+QLabel#TTSHeaderDescription {
+    color: @muted@;
+}
+
+/* Settings cards */
+
+QFrame#TTSSettingsCard {
+    background-color: @panel@;
+    border: 1px solid @border@;
+    border-radius: 10px;
+}
+
+QLabel#TTSCardTitle {
+    font-weight: 600;
+}
+
+QLabel#TTSCardDescription {
+    color: @muted@;
+}
+
+/* Provider and setting controls */
+
+QComboBox#TTSProviderCombo,
+QComboBox#TTSSettingCombo,
+QLineEdit#TTSSettingText,
+QSpinBox#TTSSettingInteger,
+QDoubleSpinBox#TTSSettingNumber {
+    background-color: @input@;
+    border: 1px solid @border@;
+    border-radius: 6px;
+    padding: 8px;
+    min-height: 20px;
+}
+
+QComboBox#TTSProviderCombo:hover,
+QComboBox#TTSSettingCombo:hover {
+    border-color: @accent@;
+}
+
+/* Setting groups */
+
+QGroupBox#TTSSettingsGroup {
+    background-color: @panel@;
+    border: 1px solid @border@;
+    border-radius: 9px;
+    margin-top: 12px;
+    padding: 14px;
+    font-weight: 600;
+}
+
+QGroupBox#TTSSettingsGroup::title {
+    subcontrol-origin: margin;
+    subcontrol-position: top left;
+    left: 12px;
+    padding: 0 6px;
+}
+
+/* Help text */
+
+QLabel#TTSSettingHint {
+    color: @muted@;
+    font-size: @message_role_font_size_pt@;
+}
+
+/* Advanced settings */
+
+QToolButton#TTSAdvancedToggle {
+    border: none;
+    background-color: transparent;
+    color: @muted@;
+    text-align: left;
+    padding: 8px 4px;
+    font-weight: 600;
+}
+
+QToolButton#TTSAdvancedToggle:hover {
+    color: @accent@;
+}
+
+QScrollArea#TTSSettingsScroll {
+    border: none;
+    background-color: transparent;
+}
+
+QWidget#TTSSettingsContent {
+    background-color: transparent;
+}

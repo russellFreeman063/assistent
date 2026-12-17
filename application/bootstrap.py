@@ -4,6 +4,7 @@ from pathlib import Path
 
 from application.factories.asr_factory import ASRFactory
 from application.factories.llm_provider_factory import LLMProviderFactory
+from application.factories.tts_factory import TTSFactory
 
 from application.services.assistant import AssistantService
 from application.services.recording import RecordingService
@@ -42,6 +43,7 @@ class ApplicationContext:
     engine_config_store: JsonEngineConfigStore
     engine_manager: EngineManager
     engine_configuration_service: EngineConfigurationService
+    tts_factory: TTSFactory
 
 
 def create_application_context() -> ApplicationContext:
@@ -66,6 +68,8 @@ def create_application_context() -> ApplicationContext:
     engine_configuration_service = EngineConfigurationService(
         config_store=engine_config_store
     )
+
+    tts_factory = TTSFactory()
 
     llm_config = engine_config_store.get_engine("llm")
     asr_config = engine_config_store.get_engine("asr")
@@ -155,4 +159,5 @@ def create_application_context() -> ApplicationContext:
         engine_config_store=engine_config_store,
         engine_manager=engine_manager,
         engine_configuration_service=engine_configuration_service,
+         tts_factory=tts_factory,
     )

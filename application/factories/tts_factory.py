@@ -54,7 +54,7 @@ class TTSFactory:
             name="silero",
             factory=_create_silero,
             descriptor=get_silero_tts_descriptor,
-    )
+        )
 
     @property
     def registered_providers(self) -> tuple[str, ...]:
