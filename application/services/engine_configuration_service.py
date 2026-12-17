@@ -241,3 +241,172 @@ class EngineConfigurationService:
             raise ValueError(
                 "local_files_only должен иметь тип bool."
             )
+
+     # --------------------------------------------------
+    # Конфигурация TTS
+    # --------------------------------------------------
+
+    def get_tts_configuration(self) -> dict[str, Any]:
+        """Возвращает конфигурацию синтеза речи."""
+
+        return self.config_store.get_engine("tts")
+
+    def get_default_tts_configuration(self) -> dict[str, Any]:
+        """Возвращает конфигурацию TTS по умолчанию."""
+
+        return deepcopy(
+            DEFAULT_ENGINE_CONFIG["tts"]
+        )
+
+    def update_tts_configuration(
+        self,
+        provider: str,
+        provider_settings: dict[str, Any],
+        enabled: bool | None = None,
+    ) -> dict[str, Any]:
+        """Сохраняет настройки выбранного TTS-провайдера."""
+
+        if not isinstance(provider, str) or not provider.strip():
+            raise ValueError(
+                "Не выбран TTS-провайдер."
+            )
+
+        provider = provider.strip()
+
+        if not isinstance(provider_settings, dict):
+            raise TypeError(
+                "Настройки TTS-провайдера должны быть словарём."
+            )
+
+        if enabled is not None and type(enabled) is not bool:
+            raise TypeError(
+                "Параметр enabled должен иметь тип bool."
+            )
+
+        current_config = self.get_tts_configuration()
+
+        providers = current_config.get("providers", {})
+
+        if provider not in providers:
+            raise ValueError(
+                f"Не найдена конфигурация TTS-провайдера: {provider}"
+            )
+
+        current_settings = providers[provider]
+
+        if not isinstance(current_settings, dict):
+            raise ValueError(
+                f"Некорректные настройки TTS-провайдера: {provider}"
+            )
+
+        default_settings = (
+            DEFAULT_ENGINE_CONFIG["tts"]["providers"].get(provider, {})
+        )
+
+        # Схема определяется параметрами конкретного провайдера.
+        # Универсальный сервис не знает о реализации Silero.
+        known_settings = {
+            **default_settings,
+            **current_settings,
+        }
+
+        unknown_keys = set(provider_settings) - set(known_settings)
+
+        if unknown_keys:
+            raise ValueError(
+                "Неизвестные параметры TTS: "
+                + ", ".join(sorted(unknown_keys))
+            )
+
+        merged_settings = {
+            **current_settings,
+            **provider_settings,
+        }
+
+        self._validate_tts_settings(
+            known_settings,
+            merged_settings,
+        )
+
+        tts_update = {
+            "provider": provider,
+            "providers": {
+                provider: merged_settings,
+            },
+        }
+
+        if enabled is not None:
+            tts_update["enabled"] = enabled
+
+        self.config_store.update({
+            "tts": tts_update,
+        })
+
+        return self.get_tts_configuration()
+
+    @staticmethod
+    def _validate_tts_settings(
+        schema: dict[str, Any],
+        settings: dict[str, Any],
+    ):
+        """Проверяет типы параметров TTS по конфигурации провайдера."""
+
+        for key, value in settings.items():
+
+            reference = schema.get(key)
+
+            if isinstance(reference, bool):
+
+                if type(value) is not bool:
+                    raise ValueError(
+                        f"Параметр TTS {key} должен иметь тип bool."
+                    )
+
+            elif isinstance(reference, int):
+
+                if type(value) is not int:
+                    raise ValueError(
+                        f"Параметр TTS {key} должен быть целым числом."
+                    )
+
+            elif isinstance(reference, float):
+
+                if (
+                    isinstance(value, bool)
+                    or not isinstance(value, (int, float))
+                ):
+                    raise ValueError(
+                        f"Параметр TTS {key} должен быть числом."
+                    )
+
+            elif isinstance(reference, str):
+
+                if not isinstance(value, str) or not value.strip():
+                    raise ValueError(
+                        f"Параметр TTS {key} должен быть непустой строкой."
+                    )
+
+            elif reference is None:
+
+                if value is not None and type(value) not in (
+                    str,
+                    int,
+                    float,
+                    bool,
+                ):
+                    raise ValueError(
+                        f"Некорректное значение параметра TTS {key}."
+                    )
+
+            else:
+                raise ValueError(
+                    f"Неподдерживаемый тип параметра TTS: {key}"
+                )
+
+            if key == "sample_rate":
+
+                if type(value) is not int or value <= 0:
+                    raise ValueError(
+                        "Частота дискретизации TTS "
+                        "должна быть положительным целым числом."
+                    )

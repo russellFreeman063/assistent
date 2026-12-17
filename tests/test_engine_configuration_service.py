@@ -185,6 +185,218 @@ class EngineConfigurationServiceTests(unittest.TestCase):
             "small",
         )
 
+    # --------------------------------------------------
+    # TTS
+    # --------------------------------------------------
+
+    def test_get_tts_configuration(self):
+
+        config = self.service.get_tts_configuration()
+
+        self.assertEqual(config["provider"], "silero")
+        self.assertTrue(config["enabled"])
+
+        settings = config["providers"]["silero"]
+
+        self.assertEqual(settings["model"], "silero_tts")
+        self.assertEqual(settings["model_version"], "v4_ru")
+        self.assertEqual(settings["language"], "ru")
+        self.assertEqual(settings["speaker"], "xenia")
+        self.assertEqual(settings["sample_rate"], 48000)
+        self.assertEqual(settings["device"], "cpu")
+
+    def test_update_tts_configuration(self):
+
+        updated = self.service.update_tts_configuration(
+            provider="silero",
+            provider_settings={
+                "speaker": "aidar",
+                "sample_rate": 24000,
+            },
+        )
+
+        settings = updated["providers"]["silero"]
+
+        self.assertEqual(settings["speaker"], "aidar")
+        self.assertEqual(settings["sample_rate"], 24000)
+
+        # Остальные настройки сохраняются.
+        self.assertEqual(settings["language"], "ru")
+        self.assertEqual(settings["model_version"], "v4_ru")
+        self.assertEqual(settings["device"], "cpu")
+
+    def test_update_preserves_other_provider_settings(self):
+
+        self.store.update({
+            "tts": {
+                "providers": {
+                    "test_provider": {
+                        "model": "test-model",
+                        "quality": 5,
+                    },
+                },
+            },
+        })
+
+        self.service.update_tts_configuration(
+            provider="silero",
+            provider_settings={
+                "speaker": "aidar",
+            },
+        )
+
+        config = self.service.get_tts_configuration()
+
+        self.assertEqual(
+            config["providers"]["test_provider"]["model"],
+            "test-model",
+        )
+
+        self.assertEqual(
+            config["providers"]["test_provider"]["quality"],
+            5,
+        )
+
+    def test_accepts_configured_provider_without_silero_specific_rules(self):
+
+        self.store.update({
+            "tts": {
+                "providers": {
+                    "test_provider": {
+                        "model": "test-model",
+                        "quality": 5,
+                        "enabled_option": True,
+                    },
+                },
+            },
+        })
+
+        updated = self.service.update_tts_configuration(
+            provider="test_provider",
+            provider_settings={
+                "model": "another-model",
+                "quality": 7,
+                "enabled_option": False,
+            },
+        )
+
+        settings = updated["providers"]["test_provider"]
+
+        self.assertEqual(settings["model"], "another-model")
+        self.assertEqual(settings["quality"], 7)
+        self.assertFalse(settings["enabled_option"])
+
+        self.assertEqual(updated["provider"], "test_provider")
+
+    def test_update_persists_tts_configuration(self):
+
+        self.service.update_tts_configuration(
+            provider="silero",
+            provider_settings={
+                "speaker": "aidar",
+                "sample_rate": 24000,
+            },
+        )
+
+        restored_store = JsonEngineConfigStore(
+            file_path=self.store.file_path,
+        )
+
+        restored_service = EngineConfigurationService(
+            config_store=restored_store,
+        )
+
+        settings = (
+            restored_service.get_tts_configuration()
+            ["providers"]["silero"]
+        )
+
+        self.assertEqual(settings["speaker"], "aidar")
+        self.assertEqual(settings["sample_rate"], 24000)
+
+    def test_update_tts_enabled(self):
+
+        updated = self.service.update_tts_configuration(
+            provider="silero",
+            provider_settings={},
+            enabled=False,
+        )
+
+        self.assertFalse(updated["enabled"])
+
+    def test_rejects_unknown_tts_provider(self):
+
+        with self.assertRaises(ValueError):
+            self.service.update_tts_configuration(
+                provider="unknown",
+                provider_settings={},
+            )
+
+    def test_rejects_unknown_tts_parameter(self):
+
+        with self.assertRaises(ValueError):
+            self.service.update_tts_configuration(
+                provider="silero",
+                provider_settings={
+                    "unknown_option": True,
+                },
+            )
+
+    def test_rejects_invalid_tts_enabled(self):
+
+        with self.assertRaises(TypeError):
+            self.service.update_tts_configuration(
+                provider="silero",
+                provider_settings={},
+                enabled=1,
+            )
+
+    def test_rejects_invalid_tts_sample_rate(self):
+
+        for value in (0, -1, 24000.5, True):
+
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    self.service.update_tts_configuration(
+                        provider="silero",
+                        provider_settings={
+                            "sample_rate": value,
+                        },
+                    )
+
+    def test_rejects_invalid_tts_parameter_type(self):
+
+        with self.assertRaises(ValueError):
+            self.service.update_tts_configuration(
+                provider="silero",
+                provider_settings={
+                    "speaker": 123,
+                },
+            )
+
+    def test_get_default_tts_configuration(self):
+
+        defaults = self.service.get_default_tts_configuration()
+
+        self.assertEqual(defaults["provider"], "silero")
+        self.assertTrue(defaults["enabled"])
+
+        self.assertIn("silero", defaults["providers"])
+        self.assertEqual(
+            defaults["providers"]["silero"]["model_version"],
+            "v4_ru",
+        )
+
+        # Проверяем, что вызывающий код не меняет defaults.
+        defaults["providers"]["silero"]["speaker"] = "changed"
+
+        fresh_defaults = self.service.get_default_tts_configuration()
+
+        self.assertEqual(
+            fresh_defaults["providers"]["silero"]["speaker"],
+            "xenia",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

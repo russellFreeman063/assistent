@@ -79,6 +79,7 @@ DEFAULT_ENGINE_CONFIG: EnginesConfig = {
             "silero": {
                 "repo_or_dir": "snakers4/silero-models",
                 "model": "silero_tts",
+                "model_version": "v4_ru",
                 "language": "ru",
                 "speaker": "xenia",
                 "sample_rate": 48000,
