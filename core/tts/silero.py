@@ -4,7 +4,7 @@ import logging
 import numpy as np
 import torch
 
-from .base import TTSBase
+from .base import TTSBase, TTSAudio
 
 
 logger = logging.getLogger("voice_assistant.tts.silero")
@@ -31,11 +31,6 @@ class SileroTTS(TTSBase):
         sample_rate: int = DEFAULT_SAMPLE_RATE,
         device: str = DEFAULT_DEVICE,
     ):
-        if sample_rate != DEFAULT_SAMPLE_RATE:
-            raise ValueError(
-                "На данный момент TTSEngine поддерживает "
-                "частоту воспроизведения только 48000 Гц."
-            )
 
         self.repo_or_dir = repo_or_dir
         self.model_name = model
@@ -85,7 +80,7 @@ class SileroTTS(TTSBase):
 
         logger.info("Silero TTS выгружена")
 
-    def synthesize(self, text: str) -> np.ndarray:
+    def synthesize(self, text: str) -> TTSAudio:
         """Преобразование текста в аудио."""
 
         if self.model is None:
@@ -97,4 +92,7 @@ class SileroTTS(TTSBase):
             sample_rate=self.sample_rate,
         )
 
-        return audio.cpu().numpy()
+        return TTSAudio(
+            audio=audio.cpu().numpy(),
+            sample_rate=self.sample_rate,
+        )

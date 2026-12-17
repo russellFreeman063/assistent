@@ -4,12 +4,10 @@ import queue
 
 import sounddevice as sd
 
-from .base import TTSBase
+from .base import TTSBase, TTSAudio
 
 
 logger = logging.getLogger("voice_assistant.tts")
-
-TTS_SAMPLE_RATE = 48000
 
 
 class TTSEngine:
@@ -67,24 +65,37 @@ class TTSEngine:
 
         logger.info("TTS успешно выгружена")
 
-    def synthesize(self, text):
+    def synthesize(self, text: str) -> TTSAudio:
         """Синтез текста в аудио."""
 
         if not self.model_loaded or self.synthesizer is None:
             raise RuntimeError("TTS недоступен: модель не загружена.")
 
-        return self.synthesizer.synthesize(text)
+        result = self.synthesizer.synthesize(text)
 
-    def play_audio(self, audio):
+        if not isinstance(result, TTSAudio):
+            raise TypeError(
+                "Синтезатор должен возвращать объект TTSAudio."
+            )
+
+        return result
+
+
+    def play_audio(self, result: TTSAudio):
         """Воспроизведение готового аудио."""
+
+        if not isinstance(result, TTSAudio):
+            raise TypeError(
+                "Для воспроизведения необходимо передать объект TTSAudio."
+            )
 
         if self.stop_event.is_set():
             return
 
         try:
             sd.play(
-                audio,
-                samplerate=TTS_SAMPLE_RATE
+                result.audio,
+                samplerate=result.sample_rate,
             )
 
             sd.wait()
@@ -101,12 +112,12 @@ class TTSEngine:
 
         self.stop_event.clear()
 
-        audio = self.synthesize(text)
+        result = self.synthesize(text)
 
         if self.stop_event.is_set():
             return
 
-        self.play_audio(audio)
+        self.play_audio(result)
 
     def start_stream(self):
         """Запуск потоковой озвучки."""
@@ -171,12 +182,12 @@ class TTSEngine:
                 if self.stop_event.is_set():
                     continue
 
-                audio = self.synthesize(text)
+                result = self.synthesize(text)
 
                 if self.stop_event.is_set():
                     continue
 
-                self.play_audio(audio)
+                self.play_audio(result)
 
         except Exception as exc:
             self.stream_error = exc
