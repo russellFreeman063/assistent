@@ -17,6 +17,7 @@ from application.services.managed_llm_provider import ManagedLLMProvider
 from application.services.engine_configuration_service import (
     EngineConfigurationService,
 )
+from application.services.tts_service import TTSService
 
 from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
@@ -25,6 +26,7 @@ from infrastructure.backups.json_chat_backup_codec import JsonChatBackupCodec
 from core.llm import LLMEngine
 from core.llm.title_generator import LLMTitleGenerator
 from core.speech.engine import SpeechEngine
+from core.tts.engine import TTSEngine
 from core.settings import DEFAULT_APPLICATION_SETTINGS
 from infrastructure.storage.json_settings_store import JsonSettingsStore
 
@@ -44,6 +46,7 @@ class ApplicationContext:
     engine_manager: EngineManager
     engine_configuration_service: EngineConfigurationService
     tts_factory: TTSFactory
+    tts_service: TTSService
 
 
 def create_application_context() -> ApplicationContext:
@@ -73,6 +76,7 @@ def create_application_context() -> ApplicationContext:
 
     llm_config = engine_config_store.get_engine("llm")
     asr_config = engine_config_store.get_engine("asr")
+    tts_config = engine_config_store.get_engine("tts")
 
     logger.info("Запуск приложения")
 
@@ -102,6 +106,17 @@ def create_application_context() -> ApplicationContext:
         auto_unload=llm_config["provider"] == "llama_cpp",
     )
 
+    # TTS создаётся и загружается только при первом озвучивании.
+    engine_manager.register(
+        name="tts",
+        factory=lambda: TTSEngine(
+            synthesizer=tts_factory.create(tts_config)
+        ),
+        loader=lambda engine: engine.load_model(),
+        unloader=lambda engine: engine.unload_model(),
+        enabled=tts_config["enabled"],
+    )
+
     # SpeechEngine создаётся без конкретных моделей.
     speech = SpeechEngine()
 
@@ -122,6 +137,10 @@ def create_application_context() -> ApplicationContext:
     # Прикладные сервисы
     recording_service = RecordingService(
         speech=speech,
+        engine_manager=engine_manager,
+    )
+
+    tts_service = TTSService(
         engine_manager=engine_manager,
     )
 
@@ -159,5 +178,6 @@ def create_application_context() -> ApplicationContext:
         engine_config_store=engine_config_store,
         engine_manager=engine_manager,
         engine_configuration_service=engine_configuration_service,
-         tts_factory=tts_factory,
+        tts_factory=tts_factory,
+        tts_service=tts_service,
     )
