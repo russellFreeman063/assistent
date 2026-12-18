@@ -1,72 +1,305 @@
 # AGENTS.md
 
-## Project overview
+## Назначение документа
 
-This repository contains a local voice assistant for Windows.
+Этот файл — рабочая карта проекта и постоянные напоминания для разработчика и ИИ-агента. Перед изменениями прочитай его, затем обязательно проверь актуальный код нужных модулей и их вызывающие стороны.
 
-The application uses Python and PySide6 for its desktop interface. It integrates local speech recognition, an Ollama-backed language model, text-to-speech, persistent chat history, global keyboard shortcuts, and optional diagnostic logging.
+**Исходный код важнее этого документа.** Документ помогает найти нужную логику, но не заменяет чтение реализации. Если код и описание расходятся, сначала установи фактическое поведение по коду, затем исправь документ.
 
-The project is developed on Windows. Some functionality relies on Windows APIs and should not be assumed to work unchanged on Linux or macOS.
+При каждом завершённом изменении обновляй соответствующий раздел этого файла: добавляй новую возможность, фиксируй изменённые точки входа и контракты, убирай устаревшие сведения. Незавершённое или только запланированное явно помечай как таковое. Не описывай план как уже реализованную функцию.
 
-## Current structure
+## Краткое описание
 
-- `app.py` — application entry point and main window. It creates and connects the UI, engines, history store, worker thread, and hotkeys.
-- `core/history.py` — JSON-backed chat history storage.
-- `core/llm.py` — language-model interaction.
-- `core/speech.py` — microphone recording, speech recognition, and voice activity/interruption handling.
-- `core/tts.py` — speech synthesis and audio playback.
-- `core/settings.py` — application settings storage.
-- `core/worker.py` — background worker thread used for model loading and assistant requests.
-- `core/hotkeys.py` — Windows global hotkey registration and native event filtering.
-- `core/logging_config.py` — optional diagnostic logging configuration.
-- `ui/settings_dialog.py` — settings dialog and hotkey input widget.
+Локальный голосовой помощник для Windows. Основной стек — Python, PySide6, локальное/сетевое подключение к LLM через провайдеры, Faster-Whisper для распознавания, Silero VAD и Silero TTS. Приложение поддерживает текстовый чат, однократную запись голосового запроса, озвучивание отдельных сообщений ассистента, историю чатов, резервное копирование, настройки движков, горячие клавиши и диагностическое журналирование.
 
-Treat this as the currently observed structure, not a restriction against future refactoring. Update this document when responsibilities or paths change.
+Проект рассчитан прежде всего на Windows. Глобальные горячие клавиши используют Win32 API через `ctypes`; не считать приложение кроссплатформенным без отдельной проверки.
 
-## Development principles
+## Архитектура и границы слоёв
 
-1. Make small, focused changes. Avoid broad refactoring when a narrow fix is sufficient.
-2. Before editing, inspect the current implementation and its callers. Do not rely on an old conversation snippet if the repository has changed.
-3. Preserve existing behavior unless the task explicitly asks to change it.
-4. Keep UI code in the UI layer and reusable application logic in the appropriate `core/` module. Avoid moving code merely to reduce the line count.
-5. Keep slow operations, model inference, recording, and synthesis out of the Qt UI thread. Use the existing worker/threading design where appropriate.
-6. Use the existing logging approach for diagnostics. Do not add noisy logging for routine operations.
-7. Do not add dependencies, configuration formats, or architectural layers without a clear need.
-8. Do not silently swallow exceptions. Handle expected failures clearly and log unexpected failures with useful context.
-9. Be careful with resource cleanup: audio streams, worker threads, hotkey registrations, and logging handlers must be stopped or released appropriately.
-10. Keep user-facing text in Russian unless the existing interface or task calls for another language.
+Текущая структура уже разделена на слои. Не возвращаться к старой монолитной схеме с логикой всего приложения в `app.py` или в одном `core/*.py`.
 
-## Data and compatibility
+- `domain/` — структуры данных, контракты репозиториев и кодеков. Здесь не должно быть PySide6, доступа к окнам или зависимостей от конкретного хранилища.
+- `application/` — прикладные сервисы, фабрики и сборка зависимостей. Основные правила работы приложения должны находиться здесь и не зависеть от UI-фреймворка.
+- `core/` — низкоуровневые движки и интеграции: LLM, речь, TTS, горячие клавиши, настройки и журналирование.
+- `infrastructure/` — реализации хранения JSON и кодек резервных копий.
+- `ui/` — PySide6: главное окно, страницы, контроллеры, виджеты, диалоги, темы и рабочие потоки интерфейса.
+- `tests/` — автоматические тесты бизнес-логики, фабрик, движков и UI-компонентов.
 
-- Chat history is stored as JSON through `HistoryStore`.
-- Application settings are stored as JSON through `SettingsStore`.
-- Preserve existing data formats when possible. If a format change is necessary, provide a safe migration or backward-compatible handling.
-- Global hotkeys currently use the Windows API through `ctypes`; do not replace this with a cross-platform assumption without an explicit requirement.
-- Model and audio behavior depends on the user's local environment. Do not assume a model is installed or that a particular device is available.
+Не импортировать PySide6 из `domain/` и прикладных сервисов. UI должен обращаться к прикладным сервисам, а не самостоятельно управлять файлами хранения или жизненным циклом моделей.
 
-## Change workflow
+## Точка запуска и сборка приложения
 
-1. Identify the relevant files and read the complete methods or modules involved.
-2. Explain the intended change briefly before a multi-file or potentially risky edit.
-3. Make the smallest coherent change.
-4. Review imports, call sites, signal connections, and error paths affected by the change.
-5. Run relevant automated tests if they exist. For UI, audio, hotkey, or model behavior, state clearly when a manual check is still required.
-6. Do not claim that code was tested unless the test was actually run and its result is known.
-7. Summarize changed files and provide exact commands or steps for the user to verify the result.
+- `app.py` — минимальная точка входа: создаёт `QApplication`, вызывает `application.bootstrap.create_application_context()`, создаёт и показывает `ui.main_window.AssistantWindow`, запускает Qt event loop.
+- `application/bootstrap.py` — composition root: создаёт хранилища, конфигурации, `EngineManager`, фабрики и прикладные сервисы; возвращает их через `ApplicationContext`.
+- `ui/main_window.py` — собирает интерфейс и соединяет сигналы/контроллеры с объектами из `ApplicationContext`. Не переносить сюда бизнес-логику.
 
-## Git workflow
+Основные локальные файлы данных, формируемые приложением:
+- `config/settings.json` — общие настройки приложения.
+- `config/engines.json` — настройки LLM, ASR, VAD и TTS.
+- `data/history.json` — JSON-хранилище чатов и активного чата.
+- `logs/app.log` — диагностический журнал, если диагностика включена.
 
-- Keep changes focused and use descriptive commit messages.
-- Before risky work, make sure the working tree is in a known state and important work is committed.
-- After a feature works and has been verified, remind the maintainer to review, commit, and push the changes.
-- Do not overwrite or discard local changes.
-- Do not force-push or rewrite published history unless explicitly requested.
-- When working through GitHub, remember that the remote repository does not show uncommitted changes in the maintainer's local working copy.
+Эти файлы относятся к локальному состоянию пользователя; не перезаписывать их ради тестов или рефакторинга. Перед изменением формата хранения предусмотреть миграцию и совместимость со старым содержимым.
 
-## Testing
+## Движки и управление ресурсами
 
-No complete automated test suite has been confirmed in the repository at the time this file was written.
+### EngineManager
 
-When adding tests, prefer tests for isolated logic first (for example, history creation, selection, deletion, renaming, and persistence). Keep tests independent of real microphones, speakers, GPU availability, and installed model weights wherever practical.
+`application/services/engine_manager.py` — единый менеджер жизненного цикла движков.
 
-For changes involving Windows hotkeys, Qt UI, audio devices, or local models, include a manual verification checklist when automated coverage is not practical.
+- `register(...)` регистрирует фабрику, loader/unloader и флаг доступности, не требуя немедленно загружать модель.
+- `acquire(name)` выдаёт lease: движок создаётся/загружается при первом обращении и остаётся защищённым от выгрузки, пока lease удерживается.
+- После освобождения lease движок может быть выгружен по тайм-ауту бездействия.
+- `get_status()` и `get_all_statuses()` позволяют получить состояние, флаг enabled, число активных пользователей и последнюю ошибку.
+- `shutdown()` отменяет таймеры и выгружает неиспользуемые загруженные движки.
+
+В `application/bootstrap.py` общий тайм-аут менеджера — 600 секунд. Зарегистрированы движки `asr`, `vad`, `llm`, `tts`. Для LLM автоматическая выгрузка включена для провайдера `llama_cpp`; конфигурация Ollama регистрируется без такого auto-unload.
+
+**Правило:** не загружать и не выгружать модели вручную в UI. Использовать фабрики, сервисы и leases `EngineManager`. Всегда освобождать lease в `finally` или через контекстный менеджер. Для долгой сессии намеренно удерживать lease до её завершения.
+
+### Конфигурация движков
+
+- `domain/models/engine_config.py` — схема и значения по умолчанию.
+- `infrastructure/storage/json_engine_config_store.py` — чтение/сохранение `config/engines.json`, объединение с настройками по умолчанию.
+- `application/services/engine_configuration_service.py` — чтение, проверка и сохранение конфигураций.
+- `application/factories/` — создание конкретного провайдера из конфигурации.
+
+Поддерживаемые LLM-провайдеры: `ollama` и `llama_cpp`. ASR-провайдер: `faster_whisper`. Текущий VAD-провайдер: `silero`. Текущий зарегистрированный TTS-провайдер: `silero`.
+
+В конфигурации по умолчанию:
+- Ollama использует локальный HTTP endpoint и задаваемое имя модели; для провайдера также хранится параметр `think` и timeout.
+- llama.cpp имеет настройки пути к GGUF, контекста, batch, потоков CPU, GPU layers, mmap, chat format, temperature, top_p, repeat penalty и max tokens.
+- Faster-Whisper имеет `model_size`, `device` (cpu/cuda/auto), `compute_type`, `local_files_only`, `language` и `beam_size`.
+- Silero VAD имеет sample rate и threshold; по умолчанию включён.
+- Silero TTS имеет speaker, speech rate, sample rate, язык, версию модели, устройство и параметры загрузки.
+
+Изменённые конфигурации движков используются при создании контекста приложения. Не предполагать, что изменение сохранённого файла автоматически перезагружает уже созданный движок: проверять текущий механизм применения настроек; при необходимости перезапустить приложение.
+
+## LLM, генерация и история контекста
+
+Ключевые модули:
+- `core/llm/engine.py` — системный prompt, история сообщений, генерация потока токенов, отмена через cancel event.
+- `core/llm/base.py` — общий интерфейс провайдера.
+- `core/llm/providers/ollama.py` и `core/llm/providers/llama_cpp.py` — реализации провайдеров.
+- `application/services/managed_llm_provider.py` — получает LLM через `EngineManager`, держит lease на время генерации и передаёт отмену активному провайдеру.
+- `application/services/assistant.py` — прикладная генерация ответа и callback-и статуса, начала ответа, токенов, готового ответа и ошибок.
+- `core/llm/title_generator.py` и `ConversationService` — генерация короткого названия чата.
+
+Рабочий поток ассистента — `ui/workers/assistant_worker.py`, управляющий им контроллер — `ui/controllers/assistant_worker_controller.py`, общий координатор — `ui/controllers/application_controller.py`. Длительную генерацию не выполнять в GUI-потоке.
+
+`ConversationService.prepare_generation()` восстанавливает контекст выбранного чата перед запросом. Когда пользовательское сообщение уже сохранено в истории, оно исключается из загружаемого контекста: `LLMEngine.generate()` сам добавляет текущий пользовательский запрос. Не менять эту связку без проверки на дублирование пользовательского сообщения в контексте.
+
+`AssistantService.generate_response()` передаёт токены по мере генерации. Уже реализовано сохранение непустого частичного ответа при отмене генерации; не ломать это поведение.
+
+В `ApplicationController.start_worker()` используются режимы:
+- `text` — текстовый запрос;
+- `prepare_recording` — подготовка ASR перед однократной записью;
+- `voice` — распознавание готовой аудиозаписи и дальнейшая обработка голосового запроса.
+
+Перед добавлением нового режима проверять все ветви в `AssistantWorker`, сигналы `ApplicationController` и обработку завершения потока в `AssistantWindow`.
+
+## Чаты, сообщения и резервные копии
+
+Основные модули:
+- `application/services/chat_service.py` — операции над чатами и сообщениями.
+- `application/services/conversation_service.py` — синхронизация выбранного чата с историей LLM, подготовка генерации, заголовок и повторная генерация.
+- `domain/models/` — типы чата, сообщения, поиска, сводок и резервной копии.
+- `domain/repositories/chat_repository.py` — контракт репозитория.
+- `infrastructure/storage/json_chat_repository.py` — текущая JSON-реализация.
+- `application/services/chat_backup_service.py` и `infrastructure/backups/json_chat_backup_codec.py` — экспорт и импорт резервных копий.
+
+Текущая реализация `JsonChatRepository` хранит список чатов и активный chat ID в `data/history.json`. Она содержит обработку старого формата истории. Не путать её с архитектурой «отдельный JSON-файл на каждый чат»: в текущем коде используется один JSON-файл истории.
+
+Реализованные правила чатов:
+- Новый чат получает название `Новый чат` и источник названия `default`.
+- После первого пользовательского запроса название может быть создано LLM, только если источник всё ещё `default`.
+- Ручное переименование ставит источник `manual`; автоматически перезаписывать ручное название нельзя.
+- Чат содержит сообщения ролей `user` и `assistant`, каждое сообщение имеет ID.
+- Удаление сообщения удаляет выбранное сообщение и всю последующую часть диалога, чтобы история LLM не расходилась с видимым чатом.
+- Редактируется только последнее сообщение. Редактирование само по себе не запускает повторную генерацию.
+- Повторная генерация доступна для последнего ответа ассистента после последнего сообщения пользователя; старый ответ удаляется, запрос пользователя сохраняется.
+- При удалении активного чата выбирается следующий подходящий чат, если он остался.
+- Импорт чата создаёт новые ID для чата и сообщений; ID из резервной копии не переиспользуются.
+
+Резервные копии:
+- Сервис экспортирует один чат в отдельный JSON backup-файл с версией формата и временем экспорта.
+- Имя файла формируется из даты/времени и безопасно очищенного названия чата (учитываются запрещённые в Windows символы и зарезервированные имена).
+- Восстановление импортирует данные как новый чат с новыми ID; это не должно перезаписывать исходный чат.
+
+UI для этих операций находится в `ui/controllers/chat_history_controller.py`, `chat_management_controller.py`, `conversation_controller.py`, `message_controller.py` и соответствующих диалогах/виджетах. Не дублировать правила сервиса в обработчиках UI.
+
+## Микрофон, распознавание и VAD
+
+### Однократная запись — действующий пользовательский сценарий
+
+Существующий сценарий «нажал кнопку записи → сказал фразу → после тишины аудио распознаётся и отправляется в чат» должен сохраняться независимо от будущего режима звонка.
+
+Основные части:
+- `core/speech/engine.py` — `SpeechEngine`: микрофонный поток, буферизация аудио, остановка/отмена записи, распознавание через установленный recognizer, VAD-мониторинг прерывания.
+- `core/speech/recognizer/base.py` — интерфейс распознавателя.
+- `core/speech/recognizer/faster_whisper.py` — Faster-Whisper.
+- `application/services/recording.py` — `RecordingService`: получает ASR lease, устанавливает recognizer в SpeechEngine, запускает/останавливает запись, распознаёт аудио и освобождает lease.
+- `ui/controllers/voice_controller.py` — контроллер однократной записи и таймера тишины.
+- `AssistantWorker` в режиме `voice` выполняет распознавание в фоне, сохраняет пользовательское сообщение и продолжает обычную генерацию.
+
+Текущий контроллер проверяет тишину таймером примерно каждые 100 мс и завершает однократную запись после 2 секунд тишины. ASR должен освобождаться при успешном распознавании, пустой записи, отмене и ошибке.
+
+Не заменять этот сценарий логикой звонка и не менять его семантику случайно. Любое изменение проверять отдельно для начала записи, автоматического завершения, ручной остановки, отмены, короткой записи и следующего запроса.
+
+### VAD и мониторинг прерывания
+
+- `core/speech/vad/base.py` — интерфейс VAD.
+- `core/speech/vad/silero.py` — Silero VAD.
+- `application/factories/vad_factory.py` — создание VAD-провайдера.
+- `SpeechEngine.start_interruption_monitor()` открывает поток и использует загруженный VAD для обнаружения пользовательской речи; аудио накапливается до получения фразы.
+- В конфигурации VAD по умолчанию включён и настроен на 16 кГц / threshold 0.5.
+- Отдельной страницы настройки VAD сейчас нет. По принятому решению VAD используется в будущем режиме звонка, а не добавляется как ещё одна пользовательская настройка без необходимости.
+
+## Голосовой режим / звонок — частично реализован
+
+Важно: **полноценный режим звонка пока не подключён к интерфейсу**. Наличие `CallAudioService` не означает, что пользователь уже может начать звонок.
+
+Уже существует:
+- `application/services/call_audio_service.py` — отдельный сервис аудиосессии, не зависящий от PySide6.
+- Он получает ASR и VAD через `EngineManager`, удерживает leases на время сессии, запускает VAD-мониторинг, умеет забирать аудиофразу, распознавать её, выключать/включать микрофон без освобождения моделей и останавливать сессию с освобождением ресурсов.
+- Сервис предоставляет длительность бездействия и имеет тайм-аут по умолчанию 600 секунд.
+
+Пока не реализовано/не подключено:
+- отдельный UI `CallController` и кнопки старта/завершения звонка и mute;
+- фоновый поток для распознавания каждой фразы звонка;
+- связь распознанной фразы с существующим сохранением сообщения и генерацией;
+- автоматическое озвучивание ответов ассистента во время звонка;
+- немедленное прерывание TTS и LLM при обнаружении новой речи;
+- реальное применение 10-минутного тайм-аута в контроллере сессии;
+- поведение горячих клавиш в режиме звонка.
+
+Планируемое поведение звонка:
+- это отдельный режим, а не замена однократной записи;
+- VAD постоянно слушает микрофон и выделяет пользовательские фразы;
+- распознавание, LLM и TTS работают вне GUI-потока;
+- новая речь пользователя должна останавливать текущее воспроизведение и отменять текущую генерацию; новая генерация не стартует, пока предыдущий рабочий поток действительно не завершился;
+- mute останавливает микрофон, но не закрывает сессию и не освобождает leases;
+- автоматическое завершение после 10 минут без пользовательской речи; речь ассистента не должна сбрасывать этот таймер;
+- горячие клавиши получают отдельную семантику внутри звонка, при этом старое поведение вне звонка сохраняется.
+
+Перед реализацией контроллера повторно проверь `CallAudioService`, `SpeechEngine`, `EngineManager`, `ApplicationController`, `AssistantWorker`, `TTSController` и закрытие окна.
+
+## TTS — синтез, очередь и текущая интеграция
+
+Ключевые модули:
+- `core/tts/base.py` — интерфейс TTS и структура `TTSAudio`.
+- `core/tts/engine.py` — `TTSEngine`: загрузка модели, синтез, воспроизведение, остановка и низкоуровневая потоковая очередь.
+- `core/tts/silero.py` — Silero TTS с SSML, настройкой темпа и экранированием переданного текста.
+- `core/tts/settings.py`, `core/tts/silero_settings.py` — типы и описание настроек провайдера.
+- `application/factories/tts_factory.py` — реестр провайдеров, создание выбранного провайдера и получение описаний настроек.
+- `application/services/tts_service.py` — управляемое получение TTS через EngineManager, защита от параллельного озвучивания и остановка текущего движка.
+- `ui/controllers/tts_controller.py` и `ui/workers/tts_worker.py` — озвучивание из интерфейса в отдельном QThread.
+- `ui/widgets/message_components.py` — кнопка озвучивания сообщения ассистента.
+
+Пользовательские настройки TTS строятся по descriptor-описанию провайдера. Сейчас зарегистрирован Silero; не зашивать поля Silero в общий UI, если они уже предоставляются descriptor-ом.
+
+### Важное различие: потоковый API есть, но путь озвучивания сообщений его пока не использует
+
+В `TTSEngine` реализованы:
+- `start_stream()` — запуск фонового обработчика очереди;
+- `add_text(text)` — добавление фрагмента;
+- `finish_stream()` — закрытие очереди, ожидание завершения и передача ошибки обработчика;
+- `stop()` — установка события остановки и остановка воспроизведения.
+
+Однако текущий `TTSService.speak(text)` вызывает `engine.speak(text)`, а тот синтезирует весь текст одним фрагментом. Текущий `TTSController` передаёт целое сообщение. Следовательно, существующий streaming queue **не означает**, что сообщения уже автоматически разбиваются на предложения. Не предполагать, что логика потоковой буферизации подключена, пока это явно не реализовано и не покрыто тестами.
+
+### Запланированное улучшение TTS-буферизации
+
+Это требование ещё не реализовано. При добавлении общего компонента подготовки фрагментов сохранить следующие правила:
+1. Разбивать текст на предложения по конечной пунктуации.
+2. `...` обрабатывать как одно многоточие, не как три отдельных пустых разделителя; учитывать также символ `…`. Проверять, что многоточие не ломает остаток буфера и не теряет текст.
+3. Если самое первое предложение содержит не более трёх слов, объединить его со следующим предложением. Если второго предложения нет, озвучить первое как есть.
+4. После начального случая озвучивать последующие предложения по одному.
+5. Не терять последний фрагмент без завершающего знака пунктуации: отправлять его при завершении потока.
+6. Слишком длинное предложение при необходимости делить по границам слов, используя ограничение/возможность конкретного провайдера, а не произвольную универсальную константу.
+7. Поддержать отмену: при остановке не проигрывать старые ожидающие фрагменты и корректно завершать рабочий поток/lease.
+
+Буферизация должна быть общей для озвучивания сообщения и будущего режима звонка. В звонке законченные предложения следует отдавать в TTS по мере поступления токенов LLM, а не ждать окончания всего ответа.
+
+Проверки для буферизатора обязательны: обычные точки, `!`, `?`, последовательность `...`, символ `…`, короткое первое предложение, отсутствие второго предложения, несколько следующих предложений, длинное предложение, пробелы/кавычки и последний текст без точки. Добавить тесты на отсутствие потери/дублирования текста.
+
+Текущая известная проблема: при передаче слишком длинного полного сообщения TTS может завершиться ошибкой; `TTSController` показывает текст исключения, который может быть техническим или англоязычным. Пользовательское сообщение об ошибке должно быть кратким и по-русски, а подробности сохранять в журнале.
+
+## Интерфейс, контроллеры и горячие клавиши
+
+- `ui/main_window.py` — главное окно, связывает страницы, контроллеры и сигналы.
+- `ui/pages/chat_page.py` — заголовок чата, сообщения, поле ввода, Thinking и кнопки записи/отмены/пропуска ответа.
+- `ui/pages/home_page.py`, `settings_page.py` — главная и настройки.
+- `ui/controllers/application_controller.py` — общий запуск AssistantWorker и сигналы UI.
+- `generation_controller.py` — отправка текста, сохранение сообщения, потоковый вывод токенов, обработка готового ответа, отмена и повторная генерация.
+- `voice_controller.py` — действующая однократная запись; не путать с будущим CallController.
+- `tts_controller.py` — озвучивание выбранного сообщения.
+- `conversation_controller.py`, `chat_history_controller.py`, `chat_management_controller.py`, `message_controller.py` — выбор/создание/переименование/поиск/удаление/восстановление чатов и действия с сообщениями.
+- `settings_controller.py` — применение настроек в UI.
+- `assistant_worker_controller.py` и `ui/workers/` — управление QThread и завершением фоновых задач.
+- `ui/widgets/tts_settings_widget.py` — динамический интерфейс настроек TTS.
+- `ui/theme/` — ThemeManager, палитры light/dark, QSS и управление шрифтом.
+- `ui/preferences/` — пользовательские UI-предпочтения, хранимые отдельно от конфигурации движков.
+
+Глобальные клавиши реализованы через `core/hotkeys.py` (Win32 RegisterHotKey) и `ui/controllers/hotkey_controller.py` / `hotkey_filter.py`. Значения по умолчанию: основная — `Ctrl+Shift+Space`, отмена — `Ctrl+Shift+X`. Сейчас они связаны с однократной записью и отменой текущего действия. Не менять их семантику вне звонка при добавлении нового режима.
+
+Общие настройки по умолчанию объявлены в `core/settings.py`: горячие клавиши, `sounds_enabled`, `diagnostics_enabled`, `thinking_enabled`. `SettingsService` применяет включение/отключение диагностического журналирования.
+
+## Журналирование и обработка ошибок
+
+- Использовать стандартный `logging`, имена логгеров проекта начинаются с `voice_assistant`.
+- `core/logging_config.py` включает диагностический файл `logs/app.log` с ротацией; диагностика по умолчанию отключена.
+- Не добавлять новые `print()` для диагностики. Использовать уровни logger и полезный контекст.
+- Не скрывать неожиданную ошибку. В UI показывать понятную русскую формулировку, подробный traceback оставлять в журнале.
+- При освобождении ресурсов стараться завершить все необходимые cleanup-операции, даже если одна из них завершилась ошибкой; ошибки cleanup логировать.
+- Предупреждение Qt об отсутствующем каталоге шрифтов само по себе не указывает на ошибку TTS или аудиодвижка; проверять отдельно, только если есть визуальная проблема со шрифтами/символами.
+
+## Тестирование и проверка
+
+Запуск полного набора тестов из корня проекта:
+```bat
+python -m unittest discover -s tests
+```
+
+Запуск отдельных тестовых модулей:
+```bat
+python -m unittest tests.test_call_audio_service
+python -m unittest tests.test_tts_engine tests.test_tts_service tests.test_tts_controller
+```
+
+Тесты должны быть детерминированными и по возможности не зависеть от реального микрофона, динамиков, GPU, сети или скачанных весов. Для audio/LLM/TTS использовать фейки и моки на уровне движка/провайдера.
+
+Последний результат, сообщённый разработчиком: полный набор — **162 теста, OK**, после коммита `3d4085f` (managed call audio session). Это исторический результат, а не гарантия прохождения после последующих изменений. Всегда запускать относящиеся тесты заново.
+
+Автоматические тесты не заменяют ручную проверку:
+- реального выбора микрофона и захвата звука;
+- фактической загрузки Whisper/VAD/TTS и доступности локальных моделей;
+- реального воспроизведения и немедленной остановки;
+- глобальных Win32 горячих клавиш;
+- запуска/закрытия Qt-окна и обновления элементов интерфейса.
+
+## Правила работы над изменениями
+
+1. Перед изменением прочитать целый затрагиваемый модуль и его реальные вызовы/подписки/сигналы. Не делать вывод о возможности по названию метода.
+2. Проверять, существует ли уже нужная логика, и использовать её. Не создавать второй механизм, если в проекте уже есть подходящий сервис, очередь, worker, factory или repository.
+3. Особенно при TTS проверять всю цепочку: UI → controller → worker → application service → EngineManager lease → engine → provider. Наличие низкоуровневого API ещё не означает, что оно подключено к пользовательскому сценарию.
+4. Для многошаговой задачи делать небольшие законченные этапы; сначала логика и тесты, потом интеграция в UI.
+5. Сохранять существующий сценарий однократной записи независимо от разработки звонка.
+6. Медленные операции (загрузка моделей, распознавание, генерация, синтез/воспроизведение) не запускать в Qt UI-потоке.
+7. Проверять отмену, повторный запуск, двойное нажатие, завершение worker и закрытие приложения. Не запускать новую генерацию, пока предыдущий поток реально не завершился.
+8. Не менять формат JSON без миграции и тестов совместимости. Не удалять пользовательские данные и не переписывать локальные конфиги ради тестов.
+9. Добавлять/обновлять тесты вместе с изменением. Не утверждать, что тесты прошли, пока разработчик не предоставил результат фактического запуска.
+10. После завершения изменения обновить этот `AGENTS.md`: новые файлы, назначение, публичные методы/контракты, подключённые сценарии, известные ограничения и команды проверки.
+11. Перед коммитом проверить `git status`, запускать тесты, соответствующие этапу, а для пользовательских сценариев выполнить ручную проверку. Коммитить небольшими логически завершёнными порциями.
+12. Не делать широкую перестройку архитектуры ради косметики. Не добавлять зависимости и уровни абстракции без понятной пользы.
+13. Пользовательский язык интерфейса — русский, если отдельно не требуется другое.
+
+## Известные незавершённые задачи
+
+- Подключить sentence-buffering к общему TTS-пути; низкоуровневая очередь уже есть, но сейчас вызов из сообщения передаёт в движок целый текст.
+- Перевести пользовательские ошибки TTS на понятные русские сообщения, сохраняя технические детали в журнале.
+- Реализовать UI-контроллер и полный жизненный цикл режима звонка поверх уже добавленного `CallAudioService`.
+- Подключить потоковую озвучку предложений к генерации ответа в режиме звонка и корректное прерывание.
+- Добавить долгосрочную память ассистента, независимую от контекстного окна/памяти конкретной LLM. Эта функция пока не реализована.
+
+При закрытии любой из задач перенести её из этого списка в раздел реализованных возможностей и описать фактическое подключение.
