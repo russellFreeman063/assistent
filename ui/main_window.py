@@ -215,7 +215,7 @@ class AssistantWindow(QMainWindow):
             ),
             ui_preferences=self.ui_preferences_store,
             parent=self,
-            
+
         )
 
         self.page_stack = QStackedWidget()
@@ -570,7 +570,7 @@ class AssistantWindow(QMainWindow):
             logger.exception(
                 "Ошибка остановки TTS при закрытии приложения"
             )
-            
+
         # Останавливаем EngineManager и выгружаем модели.
         try:
             self.engine_manager.shutdown()

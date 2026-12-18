@@ -5,6 +5,7 @@ from pathlib import Path
 from application.factories.asr_factory import ASRFactory
 from application.factories.llm_provider_factory import LLMProviderFactory
 from application.factories.tts_factory import TTSFactory
+from application.factories.vad_factory import VADFactory
 
 from application.services.assistant import AssistantService
 from application.services.recording import RecordingService
@@ -18,6 +19,7 @@ from application.services.engine_configuration_service import (
     EngineConfigurationService,
 )
 from application.services.tts_service import TTSService
+from application.services.call_audio_service import CallAudioService
 
 from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
@@ -47,6 +49,7 @@ class ApplicationContext:
     engine_configuration_service: EngineConfigurationService
     tts_factory: TTSFactory
     tts_service: TTSService
+    call_audio_service: CallAudioService
 
 
 def create_application_context() -> ApplicationContext:
@@ -76,6 +79,7 @@ def create_application_context() -> ApplicationContext:
 
     llm_config = engine_config_store.get_engine("llm")
     asr_config = engine_config_store.get_engine("asr")
+    vad_config = engine_config_store.get_engine("vad")
     tts_config = engine_config_store.get_engine("tts")
 
     logger.info("Запуск приложения")
@@ -93,6 +97,16 @@ def create_application_context() -> ApplicationContext:
         loader=lambda recognizer: recognizer.load_model(),
         unloader=lambda recognizer: recognizer.unload_model(),
         enabled=asr_config["enabled"],
+    )
+
+    # VAD используется в голосовом режиме.
+    # Модель загружается только при запуске звонка.
+    engine_manager.register(
+        name="vad",
+        factory=lambda: VADFactory.create(vad_config),
+        loader=lambda vad: vad.load_model(),
+        unloader=lambda vad: vad.unload_model(),
+        enabled=vad_config["enabled"],
     )
 
     # LLM регистрируется без создания провайдера.
@@ -119,6 +133,12 @@ def create_application_context() -> ApplicationContext:
 
     # SpeechEngine создаётся без конкретных моделей.
     speech = SpeechEngine()
+
+    call_audio_service = CallAudioService(
+        speech=speech,
+        engine_manager=engine_manager,
+        idle_timeout_seconds=600,
+    )
 
     # Единая управляемая прослойка для всех LLM-сервисов.
     llm_provider = ManagedLLMProvider(
@@ -180,4 +200,5 @@ def create_application_context() -> ApplicationContext:
         engine_configuration_service=engine_configuration_service,
         tts_factory=tts_factory,
         tts_service=tts_service,
+        call_audio_service=call_audio_service,
     )
