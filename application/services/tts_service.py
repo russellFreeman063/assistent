@@ -16,6 +16,12 @@ class TTSService:
         self._speaking = False
 
     @property
+    def enabled(self) -> bool:
+        """Показывает, включён ли TTS в конфигурации приложения."""
+
+        return self.engine_manager.get_status("tts")["enabled"]
+    
+    @property
     def is_speaking(self) -> bool:
         with self._lock:
             return self._speaking

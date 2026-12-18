@@ -37,6 +37,8 @@ class MessageCard(QFrame):
         on_delete=None,
         on_edit=None,
         on_regenerate=None,
+        on_speak=None,
+        speech_enabled=True,
         parent=None,
     ):
         super().__init__(parent)
@@ -49,6 +51,11 @@ class MessageCard(QFrame):
         self.on_delete = on_delete
         self.on_edit = on_edit
         self.on_regenerate = on_regenerate
+        self.on_speak = on_speak
+
+        self.speech_enabled = bool(speech_enabled)
+        self.actions_enabled = True
+        self.is_speaking = False
 
         self.setObjectName("MessageCard")
         self.setAttribute(
@@ -164,6 +171,37 @@ class MessageCard(QFrame):
 
         if not streaming:
 
+            if self.role == "assistant":
+
+                self.speak_button = QPushButton(
+                    "Озвучить",
+                    self.actions_widget,
+                )
+
+                self._configure_action_button(
+                    self.speak_button,
+                    90,
+                )
+
+                self.speak_button.setToolTip(
+                    "Озвучить сообщение голосом"
+                )
+
+                self.speak_button.clicked.connect(
+                    lambda checked=False: (
+                        self.on_speak(
+                            self.message_id,
+                            self.content,
+                        )
+                        if self.on_speak is not None
+                        else None
+                    )
+                )
+
+                actions_layout.addWidget(
+                    self.speak_button
+                )
+
             self.delete_button = QPushButton(
                 "Удалить",
                 self.actions_widget,
@@ -228,6 +266,7 @@ class MessageCard(QFrame):
         self.action_buttons = [
             button
             for button in (
+                getattr(self, "speak_button", None),
                 getattr(self, "delete_button", None),
                 getattr(self, "edit_button", None),
                 getattr(self, "regenerate_button", None),
@@ -270,6 +309,31 @@ class MessageCard(QFrame):
             Qt.CursorShape.PointingHandCursor
         )
 
+    def _update_speak_button(self):
+
+        if not hasattr(self, "speak_button"):
+            return
+
+        self.speak_button.setText(
+            "Озвучивается..." if self.is_speaking else "Озвучить"
+        )
+
+        self.speak_button.setEnabled(
+            self.actions_enabled
+            and self.speech_enabled
+            and not self.is_speaking
+        )
+
+    def set_speech_enabled(self, enabled):
+
+        self.speech_enabled = bool(enabled)
+        self._update_speak_button()
+
+    def set_speaking(self, speaking):
+
+        self.is_speaking = bool(speaking)
+        self._update_speak_button()
+
     def set_actions_visible(self, visible):
 
         if self.streaming:
@@ -283,8 +347,14 @@ class MessageCard(QFrame):
 
     def set_actions_enabled(self, enabled):
 
+        self.actions_enabled = bool(enabled)
+
         for button in self.action_buttons:
-            button.setEnabled(enabled)
+
+            if button is getattr(self, "speak_button", None):
+                self._update_speak_button()
+            else:
+                button.setEnabled(self.actions_enabled)
 
     def set_content(self, content):
 
@@ -302,6 +372,10 @@ class MessageListView(QWidget):
 
         self.active_card = None
         self.streaming_card = None
+
+        self.on_speak = None
+        self.speech_enabled = True
+        self.speaking_message_id = None
 
         root_layout = QVBoxLayout(self)
         root_layout.setContentsMargins(0, 0, 0, 0)
@@ -466,7 +540,13 @@ class MessageListView(QWidget):
             on_delete=self._request_delete,
             on_edit=self._request_edit,
             on_regenerate=self._request_regenerate,
+            on_speak=self._request_speak,
+            speech_enabled=self.speech_enabled,
             parent=row,
+        )
+
+        card.set_speaking(
+            message.get("id") == self.speaking_message_id
         )
 
         self._insert_card(card, row, row_layout)
@@ -489,6 +569,11 @@ class MessageListView(QWidget):
 
         if hasattr(self, "on_regenerate"):
             self.on_regenerate(message_id)
+
+    def _request_speak(self, message_id, content):
+
+        if self.on_speak is not None:
+            self.on_speak(message_id, content)
 
     # --------------------------------------------------
     # Отображение истории
@@ -595,3 +680,19 @@ class MessageListView(QWidget):
 
         for card in self.cards.values():
             card.set_actions_enabled(enabled)
+
+    def set_speech_enabled(self, enabled):
+
+        self.speech_enabled = bool(enabled)
+
+        for card in self.cards.values():
+            card.set_speech_enabled(self.speech_enabled)
+
+    def set_speaking_message(self, message_id):
+
+        self.speaking_message_id = message_id
+
+        for card in self.cards.values():
+            card.set_speaking(
+                card.message_id == message_id
+            )

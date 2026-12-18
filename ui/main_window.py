@@ -26,6 +26,7 @@ from ui.preferences.defaults import DEFAULT_UI_PREFERENCES
 from ui.widgets.sidebar.left_sidebar import LeftSidebar
 from ui.dialogs.chat_dialogs import ChatDialogs
 from ui.controllers.message_controller import MessageController
+from ui.controllers.tts_controller import TTSController
 from ui.dialogs.message_dialogs import MessageDialogs
 from ui.dialogs.search_dialog import SearchDialog
 from ui.preferences.preferences_store import UIPreferencesStore
@@ -380,6 +381,13 @@ class AssistantWindow(QMainWindow):
             status_bar=self.statusBar(),
         )
 
+        self.tts_controller = TTSController(
+            tts_service=context.tts_service,
+            message_view=self.messages,
+            status_callback=self.statusBar().showMessage,
+            parent=self,
+        )
+
         # --------------------------------------------------
         # Подключение кнопок
         # --------------------------------------------------
@@ -554,6 +562,15 @@ class AssistantWindow(QMainWindow):
                 "Ошибка освобождения ресурсов записи"
             )
 
+        # Останавливаем озвучивание и освобождаем TTS lease.
+        try:
+            self.tts_controller.shutdown()
+
+        except Exception:
+            logger.exception(
+                "Ошибка остановки TTS при закрытии приложения"
+            )
+            
         # Останавливаем EngineManager и выгружаем модели.
         try:
             self.engine_manager.shutdown()
