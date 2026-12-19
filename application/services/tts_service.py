@@ -1,7 +1,7 @@
 import logging
 from threading import Lock
 
-from core.tts.text_buffer import SentenceTextBuffer
+from application.services.tts_stream_session import TTSStreamSession
 
 
 logger = logging.getLogger("voice_assistant.tts_service")
@@ -14,8 +14,7 @@ class TTSService:
         self.engine_manager = engine_manager
 
         self._lock = Lock()
-        self._active_engine = None
-        self._speaking = False
+        self._active_session = None
 
     @property
     def enabled(self) -> bool:
@@ -26,71 +25,76 @@ class TTSService:
     @property
     def is_speaking(self) -> bool:
         with self._lock:
-            return self._speaking
+            return self._active_session is not None
 
-    def speak(self, text: str):
-        """Разбивает текст на предложения и передаёт их в очередь TTS."""
+    def start_stream(self) -> TTSStreamSession:
+        """Создаёт и запускает новую потоковую сессию озвучивания."""
 
-        if not isinstance(text, str):
-            raise TypeError("Текст для озвучивания должен быть строкой.")
-
-        if not text.strip():
-            raise ValueError("Нельзя озвучить пустое сообщение.")
+        session = TTSStreamSession(
+            engine_manager=self.engine_manager,
+            on_close=self._on_session_closed,
+        )
 
         with self._lock:
-            if self._speaking:
+            if self._active_session is not None:
                 raise RuntimeError(
                     "Сейчас уже выполняется озвучивание."
                 )
 
-            self._speaking = True
+            # Регистрируем сессию до загрузки движка.
+            # Это позволяет другому потоку запросить её остановку.
+            self._active_session = session
 
         try:
-            with self.engine_manager.acquire("tts") as engine:
+            session._start()
 
-                stream_started = False
-
-                try:
-                    engine.start_stream()
-                    stream_started = True
-
-                    with self._lock:
-                        self._active_engine = engine
-
-                    buffer = SentenceTextBuffer(
-                        max_chars=engine.max_input_chars,
-                    )
-
-                    # Передаём завершённые предложения сразу в очередь.
-                    for chunk in buffer.feed(text):
-                        engine.add_text(chunk)
-
-                    # Не забываем последний фрагмент без точки.
-                    for chunk in buffer.finish():
-                        engine.add_text(chunk)
-
-                finally:
-                    if stream_started:
-                        try:
-                            engine.finish_stream()
-
-                        finally:
-                            with self._lock:
-                                if self._active_engine is engine:
-                                    self._active_engine = None
-
-        finally:
+        except BaseException:
             with self._lock:
-                self._speaking = False
+                if self._active_session is session:
+                    self._active_session = None
 
-    def stop(self) -> bool:
-        """Останавливает текущее воспроизведение."""
+            raise
+
+        return session
+
+    def _on_session_closed(self, session):
+        """Удаляет завершённую сессию из активного состояния."""
 
         with self._lock:
-            engine = self._active_engine
+            if self._active_session is session:
+                self._active_session = None
 
-        if engine is None:
+    def speak(self, text: str):
+        """Озвучивает готовый текст через потоковую сессию."""
+
+        if not isinstance(text, str):
+            raise TypeError(
+                "Текст для озвучивания должен быть строкой."
+            )
+
+        if not text.strip():
+            raise ValueError(
+                "Нельзя озвучить пустое сообщение."
+            )
+
+        session = self.start_stream()
+
+        try:
+            session.feed(text)
+
+        except BaseException:
+            session.stop()
+            raise
+
+        session.finish()
+
+    def stop(self) -> bool:
+        """Останавливает текущую сессию озвучивания."""
+
+        with self._lock:
+            session = self._active_session
+
+        if session is None:
             return False
 
-        engine.stop()
-        return True
+        return session.stop()

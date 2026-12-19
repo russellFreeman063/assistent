@@ -1,4 +1,5 @@
 import threading
+import time
 import unittest
 
 from application.services.engine_manager import EngineManager
@@ -17,14 +18,23 @@ class FakeTTSEngine:
         self.stream_started = False
         self.stream_finished = False
 
-        self.spoken_text = None
         self.stop_called = False
 
         self.blocking = blocking
         self.started = threading.Event()
+        self.finish_started = threading.Event()
         self.release = threading.Event()
 
+        self.blocking_load = False
+        self.load_started = threading.Event()
+        self.load_release = threading.Event()
+
     def load_model(self):
+        self.load_started.set()
+
+        if self.blocking_load:
+            self.load_release.wait(timeout=3)
+
         self.loaded = True
 
     def start_stream(self):
@@ -40,19 +50,20 @@ class FakeTTSEngine:
             raise RuntimeError("Stream is not active")
 
         self.stream_chunks.append(text)
-        self.spoken_text = " ".join(self.stream_chunks)
-
         self.started.set()
+
+    def finish_stream(self):
+        self.finish_started.set()
 
         if self.blocking:
             self.release.wait(timeout=3)
 
-    def finish_stream(self):
         self.stream_finished = True
         self.stream_started = False
 
     def stop(self):
         self.stop_called = True
+        self.release.set()
 
     def unload_model(self):
         self.unloaded = True
@@ -79,6 +90,9 @@ class TTSServiceTests(unittest.TestCase):
 
     def tearDown(self):
         self.engine.release.set()
+        self.engine.load_release.set()
+
+        self.service.stop()
 
         if not self.manager.closed:
             self.manager.shutdown()
@@ -90,8 +104,8 @@ class TTSServiceTests(unittest.TestCase):
         self.assertTrue(self.engine.loaded)
 
         self.assertEqual(
-            self.engine.spoken_text,
-            "Проверка озвучивания",
+            self.engine.stream_chunks,
+            ["Проверка озвучивания"],
         )
 
         self.assertTrue(self.engine.stream_finished)
@@ -180,6 +194,131 @@ class TTSServiceTests(unittest.TestCase):
             text,
         )
 
+    def test_stream_session_sends_completed_sentences_incrementally(self):
+
+        session = self.service.start_stream()
+
+        self.assertTrue(self.service.is_speaking)
+
+        self.assertEqual(
+            self.manager.get_status("tts")["active_users"],
+            1,
+        )
+
+        session.feed("Первое предложение достаточно ")
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [],
+        )
+
+        session.feed("длинное. Второе предложение")
+
+        # Первое завершённое предложение уже передано в очередь,
+        # хотя вся генерация ещё не закончилась.
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Первое предложение достаточно длинное.",
+            ],
+        )
+
+        session.finish()
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Первое предложение достаточно длинное.",
+                "Второе предложение",
+            ],
+        )
+
+        self.assertTrue(self.engine.stream_finished)
+        self.assertFalse(self.service.is_speaking)
+
+        self.assertEqual(
+            self.manager.get_status("tts")["active_users"],
+            0,
+        )
+
+    def test_stream_session_merges_short_first_sentence(self):
+
+        session = self.service.start_stream()
+
+        session.feed("Да. ")
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [],
+        )
+
+        session.feed(
+            "Это второе предложение достаточно длинное. "
+        )
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Да. Это второе предложение достаточно длинное.",
+            ],
+        )
+
+        session.feed(
+            "Третье предложение тоже достаточно длинное. "
+        )
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Да. Это второе предложение достаточно длинное.",
+                "Третье предложение тоже достаточно длинное.",
+            ],
+        )
+
+        session.finish()
+
+    def test_stream_session_stop_discards_incomplete_text(self):
+
+        session = self.service.start_stream()
+
+        session.feed(
+            "Первое предложение достаточно длинное. "
+        )
+
+        session.feed("Незавершённый фрагмент")
+
+        self.assertTrue(session.stop())
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Первое предложение достаточно длинное.",
+            ],
+        )
+
+        self.assertTrue(self.engine.stop_called)
+        self.assertTrue(self.engine.stream_finished)
+
+        self.assertFalse(self.service.is_speaking)
+
+        self.assertEqual(
+            self.manager.get_status("tts")["active_users"],
+            0,
+        )
+
+        self.assertFalse(
+            session.feed("Текст после остановки.")
+        )
+
+    def test_rejects_parallel_stream_sessions(self):
+
+        session = self.service.start_stream()
+
+        with self.assertRaises(RuntimeError):
+            self.service.start_stream()
+
+        session.finish()
+
     def test_rejects_empty_text(self):
 
         for value in ("", "   ", "\n"):
@@ -208,7 +347,7 @@ class TTSServiceTests(unittest.TestCase):
         worker.start()
 
         self.assertTrue(
-            self.engine.started.wait(timeout=2)
+            self.engine.finish_started.wait(timeout=2)
         )
 
         with self.assertRaises(RuntimeError):
@@ -232,16 +371,69 @@ class TTSServiceTests(unittest.TestCase):
         worker.start()
 
         self.assertTrue(
-            self.engine.started.wait(timeout=2)
+            self.engine.finish_started.wait(timeout=2)
         )
 
         self.assertTrue(self.service.stop())
         self.assertTrue(self.engine.stop_called)
 
-        self.engine.release.set()
         worker.join(timeout=2)
 
         self.assertFalse(worker.is_alive())
+        self.assertFalse(self.service.is_speaking)
+
+        self.assertEqual(
+            self.manager.get_status("tts")["active_users"],
+            0,
+        )
+
+    def test_stop_during_engine_loading(self):
+
+        self.engine.blocking_load = True
+
+        start_finished = threading.Event()
+        stop_finished = threading.Event()
+
+        def start_session():
+            try:
+                self.service.start_stream()
+
+            finally:
+                start_finished.set()
+
+        def stop_session():
+            self.service.stop()
+            stop_finished.set()
+
+        starter = threading.Thread(target=start_session)
+        starter.start()
+
+        self.assertTrue(
+            self.engine.load_started.wait(timeout=2)
+        )
+
+        stopper = threading.Thread(target=stop_session)
+        stopper.start()
+
+        time.sleep(0.05)
+
+        self.assertFalse(stop_finished.is_set())
+
+        self.engine.load_release.set()
+
+        self.assertTrue(start_finished.wait(timeout=2))
+        self.assertTrue(stop_finished.wait(timeout=2))
+
+        starter.join(timeout=2)
+        stopper.join(timeout=2)
+
+        self.assertTrue(self.engine.stop_called)
+        self.assertFalse(self.service.is_speaking)
+
+        self.assertEqual(
+            self.manager.get_status("tts")["active_users"],
+            0,
+        )
 
     def test_stop_returns_false_when_idle(self):
 
