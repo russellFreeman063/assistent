@@ -21,6 +21,9 @@ from application.services.engine_configuration_service import (
 from application.services.tts_service import TTSService
 from application.services.call_audio_service import CallAudioService
 from application.services.call_session_service import CallSessionService
+from application.services.call_conversation_service import (
+    CallConversationService,
+)
 
 from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
@@ -52,6 +55,7 @@ class ApplicationContext:
     tts_service: TTSService
     call_audio_service: CallAudioService
     call_session_service: CallSessionService
+    call_conversation_service: CallConversationService
 
 
 def create_application_context() -> ApplicationContext:
@@ -192,6 +196,13 @@ def create_application_context() -> ApplicationContext:
         title_generator=title_generator,
     )
 
+    call_conversation_service = CallConversationService(
+    call_session_service=call_session_service,
+    conversation_service=conversation_service,
+    assistant_service=assistant_service,
+    tts_service=tts_service,
+)
+
     logger.info("Зависимости приложения созданы")
 
     return ApplicationContext(
@@ -208,4 +219,5 @@ def create_application_context() -> ApplicationContext:
         tts_service=tts_service,
         call_audio_service=call_audio_service,
         call_session_service=call_session_service,
+        call_conversation_service=call_conversation_service,
     )
