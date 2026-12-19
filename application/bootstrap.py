@@ -20,6 +20,7 @@ from application.services.engine_configuration_service import (
 )
 from application.services.tts_service import TTSService
 from application.services.call_audio_service import CallAudioService
+from application.services.call_session_service import CallSessionService
 
 from infrastructure.storage.json_engine_config_store import JsonEngineConfigStore
 from infrastructure.storage.json_chat_repository import JsonChatRepository
@@ -50,6 +51,7 @@ class ApplicationContext:
     tts_factory: TTSFactory
     tts_service: TTSService
     call_audio_service: CallAudioService
+    call_session_service: CallSessionService
 
 
 def create_application_context() -> ApplicationContext:
@@ -140,6 +142,10 @@ def create_application_context() -> ApplicationContext:
         idle_timeout_seconds=600,
     )
 
+    call_session_service = CallSessionService(
+    audio_service=call_audio_service,
+)
+
     # Единая управляемая прослойка для всех LLM-сервисов.
     llm_provider = ManagedLLMProvider(
         engine_manager=engine_manager,
@@ -201,4 +207,5 @@ def create_application_context() -> ApplicationContext:
         tts_factory=tts_factory,
         tts_service=tts_service,
         call_audio_service=call_audio_service,
+        call_session_service=call_session_service,
     )
