@@ -22,6 +22,7 @@ DEFAULT_LANGUAGE = "ru"
 DEFAULT_SPEAKER = "xenia"
 DEFAULT_SAMPLE_RATE = 48000
 DEFAULT_DEVICE = "cpu"
+MAX_INPUT_CHARS = 768
 
 
 class SileroTTS(TTSBase):
@@ -57,6 +58,10 @@ class SileroTTS(TTSBase):
         self.device = device
 
         self.model = None
+
+    @property
+    def max_input_chars(self) -> int:
+        return MAX_INPUT_CHARS
 
     def load_model(self):
         """Загрузка выбранной модели Silero TTS."""

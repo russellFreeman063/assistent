@@ -85,7 +85,8 @@ class TTSController(QObject):
         )
 
         self.status_callback(
-            f"Ошибка озвучивания: {error}"
+            "Не удалось озвучить сообщение. "
+            "Подробности доступны в журнале."
         )
 
     @Slot()

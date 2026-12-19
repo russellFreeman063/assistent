@@ -27,6 +27,15 @@ class TTSEngine:
         """Показывает, подключён ли синтезатор."""
         return self.synthesizer is not None
 
+    @property
+    def max_input_chars(self) -> int | None:
+        """Возвращает ограничение длины входного текста провайдера."""
+
+        if self.synthesizer is None:
+            return None
+
+        return self.synthesizer.max_input_chars
+
     def load_model(self) -> bool:
         """Загрузка выбранного синтезатора речи."""
 

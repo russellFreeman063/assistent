@@ -179,11 +179,9 @@ class TTSControllerTests(unittest.TestCase):
         worker.wait(2000)
         self.app.processEvents()
 
-        self.assertTrue(
-            any(
-                status.startswith("Ошибка озвучивания:")
-                for status in self.statuses
-            )
+        self.assertIn(
+            "Не удалось озвучить сообщение. Подробности доступны в журнале.",
+            self.statuses,
         )
 
         self.assertIsNone(self.view.speaking_message_id)

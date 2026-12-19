@@ -10,6 +10,13 @@ class FakeTTSEngine:
     def __init__(self, blocking=False):
         self.loaded = False
         self.unloaded = False
+
+        self.max_input_chars = None
+
+        self.stream_chunks = []
+        self.stream_started = False
+        self.stream_finished = False
+
         self.spoken_text = None
         self.stop_called = False
 
@@ -20,12 +27,29 @@ class FakeTTSEngine:
     def load_model(self):
         self.loaded = True
 
-    def speak(self, text):
-        self.spoken_text = text
+    def start_stream(self):
+        if self.stream_started:
+            raise RuntimeError("Stream already started")
+
+        self.stream_chunks = []
+        self.stream_started = True
+        self.stream_finished = False
+
+    def add_text(self, text):
+        if not self.stream_started:
+            raise RuntimeError("Stream is not active")
+
+        self.stream_chunks.append(text)
+        self.spoken_text = " ".join(self.stream_chunks)
+
         self.started.set()
 
         if self.blocking:
             self.release.wait(timeout=3)
+
+    def finish_stream(self):
+        self.stream_finished = True
+        self.stream_started = False
 
     def stop(self):
         self.stop_called = True
@@ -70,11 +94,91 @@ class TTSServiceTests(unittest.TestCase):
             "Проверка озвучивания",
         )
 
+        self.assertTrue(self.engine.stream_finished)
+        self.assertFalse(self.engine.stream_started)
+
         status = self.manager.get_status("tts")
 
         self.assertEqual(status["active_users"], 0)
         self.assertEqual(status["state"], "loaded")
         self.assertFalse(self.service.is_speaking)
+
+    def test_speak_sends_sentences_to_stream_queue(self):
+
+        self.service.speak(
+            "Первое предложение достаточно длинное. "
+            "Второе предложение тоже достаточно длинное. "
+            "Третье предложение уже готово."
+        )
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Первое предложение достаточно длинное.",
+                "Второе предложение тоже достаточно длинное.",
+                "Третье предложение уже готово.",
+            ],
+        )
+
+    def test_speak_merges_short_first_sentence(self):
+
+        self.service.speak(
+            "Да. "
+            "Это второе предложение достаточно длинное. "
+            "Третье предложение тоже достаточно длинное."
+        )
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Да. Это второе предложение достаточно длинное.",
+                "Третье предложение тоже достаточно длинное.",
+            ],
+        )
+
+    def test_speak_preserves_unterminated_final_fragment(self):
+
+        self.service.speak(
+            "Первое предложение достаточно длинное. "
+            "Последний фрагмент без точки"
+        )
+
+        self.assertEqual(
+            self.engine.stream_chunks,
+            [
+                "Первое предложение достаточно длинное.",
+                "Последний фрагмент без точки",
+            ],
+        )
+
+    def test_speak_splits_long_sentence_by_provider_limit(self):
+
+        self.engine.max_input_chars = 40
+
+        text = (
+            "Это достаточно длинное предложение, "
+            "которое необходимо разделить на несколько "
+            "последовательных частей без потери слов."
+        )
+
+        self.service.speak(text)
+
+        self.assertGreater(
+            len(self.engine.stream_chunks),
+            1,
+        )
+
+        self.assertTrue(
+            all(
+                len(chunk) <= 40
+                for chunk in self.engine.stream_chunks
+            )
+        )
+
+        self.assertEqual(
+            " ".join(self.engine.stream_chunks),
+            text,
+        )
 
     def test_rejects_empty_text(self):
 

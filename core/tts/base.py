@@ -26,6 +26,11 @@ class TTSAudio:
 class TTSBase(ABC):
     """Базовый интерфейс синтезатора речи."""
 
+    @property
+    def max_input_chars(self) -> int | None:
+        """Максимальная длина одного фрагмента или None без ограничения."""
+        return None
+
     @abstractmethod
     def load_model(self):
         """Загрузка модели синтеза речи."""

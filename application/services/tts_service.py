@@ -1,6 +1,8 @@
 import logging
 from threading import Lock
 
+from core.tts.text_buffer import SentenceTextBuffer
+
 
 logger = logging.getLogger("voice_assistant.tts_service")
 
@@ -27,7 +29,7 @@ class TTSService:
             return self._speaking
 
     def speak(self, text: str):
-        """Озвучивает текст через управляемый TTS-движок."""
+        """Разбивает текст на предложения и передаёт их в очередь TTS."""
 
         if not isinstance(text, str):
             raise TypeError("Текст для озвучивания должен быть строкой.")
@@ -46,22 +48,43 @@ class TTSService:
         try:
             with self.engine_manager.acquire("tts") as engine:
 
-                with self._lock:
-                    self._active_engine = engine
+                stream_started = False
 
                 try:
-                    engine.speak(text)
+                    engine.start_stream()
+                    stream_started = True
+
+                    with self._lock:
+                        self._active_engine = engine
+
+                    buffer = SentenceTextBuffer(
+                        max_chars=engine.max_input_chars,
+                    )
+
+                    # Передаём завершённые предложения сразу в очередь.
+                    for chunk in buffer.feed(text):
+                        engine.add_text(chunk)
+
+                    # Не забываем последний фрагмент без точки.
+                    for chunk in buffer.finish():
+                        engine.add_text(chunk)
 
                 finally:
-                    with self._lock:
-                        self._active_engine = None
+                    if stream_started:
+                        try:
+                            engine.finish_stream()
+
+                        finally:
+                            with self._lock:
+                                if self._active_engine is engine:
+                                    self._active_engine = None
 
         finally:
             with self._lock:
                 self._speaking = False
 
     def stop(self) -> bool:
-        """Останавливает текущее воспроизведение, если оно запущено."""
+        """Останавливает текущее воспроизведение."""
 
         with self._lock:
             engine = self._active_engine

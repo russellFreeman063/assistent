@@ -142,6 +142,15 @@ class SileroTTSTests(unittest.TestCase):
                         speech_rate=value,
                     )
 
+    def test_exposes_conservative_input_limit(self):
+
+        synthesizer = SileroTTS()
+
+        self.assertEqual(
+            synthesizer.max_input_chars,
+            768,
+        )
+
 class TTSEngineTests(unittest.TestCase):
 
     def setUp(self):
@@ -204,6 +213,27 @@ class TTSEngineTests(unittest.TestCase):
 
         with self.assertRaises(TypeError):
             engine.synthesize("Тест")
+
+    def test_exposes_synthesizer_input_limit(self):
+
+        class LimitedSynthesizer(FakeSynthesizer):
+
+            @property
+            def max_input_chars(self):
+                return 128
+
+        engine = TTSEngine(LimitedSynthesizer())
+
+        self.assertEqual(
+            engine.max_input_chars,
+            128,
+        )
+
+    def test_default_input_limit_is_unrestricted(self):
+
+        self.assertIsNone(
+            self.engine.max_input_chars
+        )
 
 
 if __name__ == "__main__":
