@@ -48,6 +48,7 @@ class CallSessionService:
 
         self._monitor_thread = None
         self._recognition_thread = None
+        self._on_speech_started = None
 
         self._active = False
         self._starting = False
@@ -78,6 +79,7 @@ class CallSessionService:
         on_transcript=None,
         on_error=None,
         on_idle_timeout=None,
+        on_speech_started=None,
     ):
         """Запускает аудиосессию и фоновые потоки обработки."""
 
@@ -113,6 +115,7 @@ class CallSessionService:
             self._on_transcript = on_transcript
             self._on_error = on_error
             self._on_idle_timeout = on_idle_timeout
+            self._on_speech_started = on_speech_started
 
         try:
             # Сначала загружаем ASR/VAD и запускаем микрофон.
@@ -196,7 +199,9 @@ class CallSessionService:
 
         try:
             while not self._stop_event.is_set():
+                speech_started = False
                 audio = None
+                
 
                 with self._audio_lock:
                     if self.audio_service.is_active:
@@ -204,6 +209,9 @@ class CallSessionService:
                         if self.audio_service.is_listening:
                             silence = (
                                 self.audio_service.get_silence_duration()
+                            )
+                            speech_started = (
+                                self.audio_service.consume_speech_started()
                             )
 
                             if (
@@ -218,6 +226,11 @@ class CallSessionService:
 
                     else:
                         idle_duration = None
+
+                if speech_started:
+                    self._invoke_callback(
+                    self._on_speech_started
+                )
 
                 if (
                     idle_duration is not None

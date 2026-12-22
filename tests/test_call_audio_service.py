@@ -312,6 +312,22 @@ class CallAudioServiceTests(unittest.TestCase):
 
         self.assertFalse(self.service.is_active)
 
+    def test_speech_started_is_reported_once(self):
+        self.service.start()
+
+        self.speech.interruption = True
+        self.speech.silence_duration = 0.2
+
+        self.service.get_silence_duration()
+
+        self.assertTrue(
+            self.service.consume_speech_started()
+        )
+
+        self.assertFalse(
+            self.service.consume_speech_started()
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

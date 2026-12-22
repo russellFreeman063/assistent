@@ -31,6 +31,7 @@ class CallAudioService:
         self._muted = False
         self._utterance_detected = False
         self._last_user_activity = None
+        self._speech_started_pending = False
 
     @property
     def is_active(self):
@@ -106,6 +107,9 @@ class CallAudioService:
         self._active = True
         self._muted = False
         self._utterance_detected = False
+        self._utterance_detected = False
+        self._speech_started_pending = False
+        self._last_user_activity = monotonic()
         self._last_user_activity = monotonic()
 
         logger.info(
@@ -172,6 +176,7 @@ class CallAudioService:
 
         if not self._utterance_detected:
             self._utterance_detected = True
+            self._speech_started_pending = True
 
             logger.info(
                 "VAD обнаружил начало пользовательской речи."
@@ -182,6 +187,14 @@ class CallAudioService:
             self._last_user_activity = monotonic()
 
         return True
+
+    def consume_speech_started(self):
+        """Возвращает событие начала речи только один раз."""
+
+        speech_started = self._speech_started_pending
+        self._speech_started_pending = False
+
+        return speech_started
 
     def get_silence_duration(self):
         """Возвращает длительность тишины после обнаруженной речи."""
@@ -211,6 +224,7 @@ class CallAudioService:
         audio = self.speech.stop_recording()
 
         self._utterance_detected = False
+        self._speech_started_pending = False
         self._last_user_activity = monotonic()
 
         # Микрофон остаётся активным, пока включён голосовой режим.

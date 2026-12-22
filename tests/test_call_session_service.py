@@ -28,6 +28,7 @@ class FakeCallAudioService:
         self.stop_called = threading.Event()
 
         self.fail_start = False
+        self.speech_started_pending = False
 
     @property
     def is_active(self):
@@ -91,6 +92,7 @@ class FakeCallAudioService:
             self.next_audio = None
             self.silence_duration = None
             self.idle_duration = 0.0
+            self.speech_started_pending = False
 
             return audio
 
@@ -109,10 +111,16 @@ class FakeCallAudioService:
         with self._lock:
             self.next_audio = audio
             self.silence_duration = silence_duration
+            self.speech_started_pending = True
 
     def set_silence(self, duration):
         with self._lock:
             self.silence_duration = duration
+
+    def consume_speech_started(self):
+        started = self.speech_started_pending
+        self.speech_started_pending = False
+        return started
 
 
 class CallSessionServiceTests(unittest.TestCase):
@@ -266,6 +274,30 @@ class CallSessionServiceTests(unittest.TestCase):
 
         self.assertFalse(self.service.is_active)
         self.assertTrue(self.audio.stop_called.is_set())
+
+    def test_speech_started_callback_is_invoked_once(self):
+        started = threading.Event()
+        started_count = []
+
+        self.service.start(
+            on_speech_started=lambda: (
+                started_count.append(True),
+                started.set(),
+            )
+        )
+
+        self.audio.trigger_utterance(
+            b"audio",
+            silence_duration=0.05,
+        )
+
+        self.assertTrue(started.wait(timeout=2))
+
+        # Монитор должен сообщить о начале одной фразы
+        # только один раз, даже при повторных проверках VAD.
+        time.sleep(0.05)
+
+        self.assertEqual(len(started_count), 1)
 
 
 if __name__ == "__main__":
